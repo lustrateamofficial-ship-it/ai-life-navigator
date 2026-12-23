@@ -40,4 +40,10 @@ describe("плитки экранов", () => {
     expect(l.today.includes("ring")).toBe(true);
     expect(l.today.includes("нет-такой")).toBe(false);
   });
+
+  it("в сохранённом списке дневника «поиск» заменён на «историю записей»", () => {
+    const l = normalizeLayouts({ journal: ["write", "search", "week"] });
+    expect(l.journal).toContain("history");
+    expect(l.journal).not.toContain("search");
+  });
 });

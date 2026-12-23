@@ -7,6 +7,7 @@ export function useTiles(screen: ScreenId): [string[], (next: string[]) => void]
   const [ids, setIds] = useState<string[]>(() => readTiles(screen));
   useEffect(() => {
     const sync = () => setIds(readTiles(screen));
+    sync(); // экран мог смениться: берём набор именно его
     window.addEventListener("navigator:home-layout", sync);
     return () => window.removeEventListener("navigator:home-layout", sync);
   }, [screen]);

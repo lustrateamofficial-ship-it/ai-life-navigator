@@ -17,7 +17,7 @@ interface Drag {
 // и тянуть можно на любое расстояние, вверх и вниз.
 export function TileEditor({ screen, ids, onChange }: { screen: ScreenId; ids: string[]; onChange: (next: string[]) => void }) {
   const defs = TILES[screen];
-  const label = (id: string) => defs.find((d) => d.id === id)!;
+  const label = (id: string): (typeof defs)[number] => defs.find((d) => d.id === id) ?? { id, label: id, hint: "" };
   const off = defs.filter((d) => !ids.includes(d.id));
   const listRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);

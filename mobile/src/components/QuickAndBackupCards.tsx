@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { isNative, nativeAskNotifications, nativeNotificationState } from "../../phone/native";
 import { nativeFolderInfo, nativeForgetFolder, nativePickFolder, nativeQuickNotificationState, nativeSetQuickNotification, type FolderInfo } from "../../phone/nativeExtras";
-import { readAutoBackup, runAutoBackup, writeAutoBackup, type AutoBackupState } from "../../phone/autoBackup";
+import { INTERVALS, readAutoBackup, runAutoBackup, writeAutoBackup, type AutoBackupState } from "../../phone/autoBackup";
+import { NUDGE_EVENT, readNudge, writeNudge } from "../../phone/backupNudge";
 
 // Быстрая запись без открытия приложения: плашка в шторке и виджет. Работает без интернета.
 export function QuickNoteCard() {
@@ -44,7 +45,7 @@ export function QuickNoteCard() {
   );
 }
 
-// Автокопия в папку (можно на Google Диске): раз в неделю при открытии приложения.
+// Автокопия в папку (можно на Google Диске): с выбранным интервалом при открытии приложения.
 export function AutoBackupCard() {
   const native = isNative();
   const [s, setS] = useState<AutoBackupState>(readAutoBackup());
@@ -88,8 +89,16 @@ export function AutoBackupCard() {
       ) : (
         <>
           <p className="small" style={{ marginBottom: 10 }}>
-            Раз в неделю при открытии приложения копия данных пишется в выбранную папку. Если выбрать папку на Google Диске, копия окажется в облаке. Хранятся последние 7 копий (около двух месяцев).
+            При открытии приложения копия данных пишется в выбранную папку с тем интервалом, который ты выбрал. Если выбрать папку на Google Диске, копия окажется в облаке. Хранятся последние 7 копий.
           </p>
+          <label className="small" htmlFor="auto-every" style={{ display: "block", marginBottom: 6 }}>Как часто копировать</label>
+          <select id="auto-every" value={s.everyDays} onChange={(e) => save({ ...s, everyDays: Number(e.target.value) as AutoBackupState["everyDays"] })} style={{ marginBottom: 12 }}>
+            {INTERVALS.map((d) => (
+              <option key={d} value={d}>
+                {d === 1 ? "Каждый день" : `Раз в ${d} ${d === 14 || d === 30 || d === 7 ? "дней" : "дня"}`}
+              </option>
+            ))}
+          </select>
           <button className="secondary" style={{ width: "100%" }} onClick={pick}>
             {folder.configured ? `Папка: ${folder.name || "выбрана"}. Выбрать другую` : "Выбрать папку"}
           </button>
@@ -114,6 +123,27 @@ export function AutoBackupCard() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+// Напоминание «Сохрани копию» на экране «Сегодня»: можно выключить совсем (оно и так откладывается на 3 дня или закрывается крестиком).
+export function BackupNudgeCard() {
+  const [on, setOn] = useState(readNudge().enabled);
+  useEffect(() => {
+    const sync = () => setOn(readNudge().enabled);
+    window.addEventListener(NUDGE_EVENT, sync);
+    return () => window.removeEventListener(NUDGE_EVENT, sync);
+  }, []);
+  return (
+    <div className="card">
+      <div className="set-row">
+        <span className="set-text">
+          <b>Напоминание о копии</b>
+          <small>Карточка «Сохрани копию записей» на экране «Сегодня». У неё есть «Напомнить через 3 дня» и крестик.</small>
+        </span>
+        <button role="switch" aria-checked={on} aria-label="Напоминание о копии записей" className={on ? "switch on" : "switch"} onClick={() => (setOn(!on), writeNudge({ ...readNudge(), enabled: !on, hiddenUntil: 0 }))} />
+      </div>
     </div>
   );
 }

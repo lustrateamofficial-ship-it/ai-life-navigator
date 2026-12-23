@@ -1,4 +1,4 @@
-// Автокопия: раз в неделю (при открытии приложения) копия данных пишется в папку, которую человек выбрал один раз.
+// Автокопия: с выбранным интервалом (1, 7, 14 или 30 дней; при открытии приложения) копия данных пишется в папку, которую человек выбрал один раз.
 // Папку можно выбрать на Google Диске: Android показывает Диск как обычное хранилище.
 // Хранятся последние 7 копий, старые удаляются. Копию можно зашифровать паролем.
 import { localRequest, ready } from "../shim/server";
@@ -9,16 +9,20 @@ import { nativeFolderInfo, nativePruneBackups, nativeWriteBackup } from "./nativ
 const KEY = "navigator:autobackup";
 const PREFIX = "navigator-";
 const KEEP = 7;
-const EVERY_MS = 7 * 24 * 3600_000 - 2 * 3600_000; // раз в неделю (с запасом в два часа, чтобы открытие в тот же день недели засчитывалось)
+export const INTERVALS = [1, 7, 14, 30] as const;
+export type Interval = (typeof INTERVALS)[number];
+const DAY_MS = 24 * 3600_000;
+const SLACK_MS = 2 * 3600_000; // запас в два часа, чтобы открытие в то же время суток засчитывалось
 
 export interface AutoBackupState {
   enabled: boolean;
   password: string; // пустой: копия открытым текстом
   lastAt: string | null;
   lastError: string | null;
+  everyDays: Interval; // как часто делать копию
 }
 
-const DEFAULT: AutoBackupState = { enabled: false, password: "", lastAt: null, lastError: null };
+const DEFAULT: AutoBackupState = { enabled: false, password: "", lastAt: null, lastError: null, everyDays: 7 };
 
 export function readAutoBackup(): AutoBackupState {
   try {
@@ -29,6 +33,7 @@ export function readAutoBackup(): AutoBackupState {
         password: typeof r.password === "string" ? r.password : "",
         lastAt: typeof r.lastAt === "string" && !isNaN(Date.parse(r.lastAt)) ? r.lastAt : null,
         lastError: typeof r.lastError === "string" ? r.lastError : null,
+        everyDays: (INTERVALS as readonly number[]).includes(r.everyDays) ? r.everyDays : 7,
       };
     }
   } catch {
@@ -49,7 +54,7 @@ export function writeAutoBackup(s: AutoBackupState) {
 export function autoBackupDue(s: AutoBackupState, now = Date.now()): boolean {
   if (!s.enabled) return false;
   if (!s.lastAt) return true;
-  return now - Date.parse(s.lastAt) >= EVERY_MS;
+  return now - Date.parse(s.lastAt) >= s.everyDays * DAY_MS - SLACK_MS;
 }
 
 let running: Promise<boolean> | null = null;

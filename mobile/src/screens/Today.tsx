@@ -20,6 +20,8 @@ import { useAppearance } from "../useAppearance";
 import { EasyStart } from "../components/EasyStart";
 import { DayBrief } from "../components/DayBrief";
 import { ReadyAnalyses } from "../components/ReadyAnalyses";
+import { LifeWeekBanner } from "../components/LifeWeekBanner";
+import { TodayHabits } from "../components/TodayHabits";
 import { celebrateIfDayDone } from "../../phone/celebrate";
 
 interface HomeFocus {
@@ -160,6 +162,7 @@ export function Today() {
     focus: (
       <div className="card list-tile">
         <div className="card-title">Что полезно сейчас</div>
+        <TodayHabits />
         {!home && !homeError && <p>Загрузка...</p>}
         {homeError && <p>Не удалось загрузить. Потяни вниз и попробуй ещё раз.</p>}
         {home && home.focusTasks.length === 0 && <p>Открытых задач нет. Можно просто записать мысли.</p>}
@@ -249,6 +252,7 @@ export function Today() {
         </div>
       </header>
 
+      <LifeWeekBanner />
       <WeekReviewNudge />
       {nudge && <p className="nudge">{nudge}</p>}
       <ReadyAnalyses />

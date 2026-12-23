@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { chat, nextBestAction, whyDidIStop, analyzePeriod } from "../services/ai/orchestrator.js";
 import { isAiConfigured, isAnyAiConfigured } from "../config/env.js";
+import { bookVoice, mentorReply } from "../services/ai/mentor.js";
 
 export const aiRouter = Router();
 
@@ -59,6 +60,39 @@ aiRouter.post("/analyze", async (req, res) => {
     res.status(400).json({ error: "Unknown analysis kind" });
   } catch (err) {
     console.error("[ai/analyze]", err);
+    aiUnavailableResponse(res);
+  }
+});
+
+// POST /ai/mentor — { messages: [{ role: "user" | "assistant", content }] }
+// Наставник отвечает по записям, задачам, привычкам, миссии и принципам. Личные записи в ИИ не уходят.
+aiRouter.post("/mentor", async (req, res) => {
+  const parsed = z
+    .object({
+      messages: z
+        .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(4000) }))
+        .min(1)
+        .max(30),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Пустое сообщение" });
+  try {
+    const out = await mentorReply(req.userId!, req.userTimezone ?? "UTC", parsed.data.messages);
+    res.json(out);
+  } catch (err) {
+    console.error("[ai/mentor]", err);
+    aiUnavailableResponse(res);
+  }
+});
+
+// POST /ai/book-voice — { title, author, sample } → { voice }: портрет автора загруженной книги.
+aiRouter.post("/book-voice", async (req, res) => {
+  const parsed = z.object({ title: z.string().trim().min(1).max(300), author: z.string().trim().max(300).default(""), sample: z.string().trim().min(200).max(8000) }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Мало текста для портрета" });
+  try {
+    res.json({ voice: await bookVoice(parsed.data.title, parsed.data.author, parsed.data.sample) });
+  } catch (err) {
+    console.error("[ai/book-voice]", err);
     aiUnavailableResponse(res);
   }
 });

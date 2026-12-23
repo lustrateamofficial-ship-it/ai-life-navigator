@@ -74,6 +74,16 @@ export function Journal() {
   const [editText, setEditText] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const requestId = useRef(0); // чтобы ответ на устаревший поиск не затёр свежий
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  function openSearch() {
+    setHistoryOpen(true);
+    window.setTimeout(() => {
+      searchRef.current?.focus();
+      searchRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 60);
+  }
 
   const load = useCallback(async (q: string, per: Period = "all") => {
     const id = ++requestId.current;
@@ -167,82 +177,8 @@ export function Journal() {
 
   if (editing) return <TileEditPage screen="journal" onDone={() => setEditing(false)} />;
 
-  // Плитки экрана: показываются в порядке из настроек, выключенные пропускаются. Сами записи ниже есть всегда.
-  const blocks: Record<string, JSX.Element | null> = {
-    write: <JournalComposer onSaved={() => load(activeQuery, period)} />,
-    week: (
-      <details className="card fold">
-        <summary>Итоги недели</summary>
-        <div className="fold-body">
-          {!lite && <WeekDigest />}
-          <WeekSummaryCard />
-        </div>
-      </details>
-    ),
-    principles:
-      principles.length > 0 ? (
-        <details className="card">
-          <summary>Мои принципы ({principles.length})</summary>
-          <div style={{ marginTop: 10 }}>
-            {principles.map((p) => (
-              <p key={p.id} style={{ color: "var(--text)", marginBottom: 6 }}>
-                • {p.content}
-              </p>
-            ))}
-          </div>
-        </details>
-      ) : null,
-    search: (
-      <>
-        <input
-          type="search"
-          aria-label="Поиск по дневнику"
-          placeholder="Поиск по записям"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ marginBottom: 12 }}
-        />
-        <div className="chips" role="group" aria-label="Период">
-          {PERIODS.map((p) => (
-            <button key={p.id} className="chip" aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </>
-    ),
-  };
-
-  return (
-    <div className="screen">
-      <header className="page-header page-header-row">
-        <div>
-          <h2>Дневник</h2>
-          <p>
-            Пиши как в обычный дневник. ИИ предложит, что добавить в задачи и учёт, а ты подтвердишь.{" "}
-            <Link to="/portrait">Портрет по дневнику</Link>
-          </p>
-        </div>
-        <div className="header-actions">
-          <EditButton onClick={() => setEditing(true)} />
-        </div>
-      </header>
-
-      {tiles.map((id) => (
-        <Fragment key={id}>{blocks[id]}</Fragment>
-      ))}
-      {activeQuery && !loading && !failed && <p className="small" role="status" style={{ marginBottom: 8 }}>Найдено записей: {entries.length}{hasMore ? " и больше" : ""}</p>}
-
-      {loading && entries.length === 0 && <p>Загрузка...</p>}
-      {failed && (
-        <div className="card">
-          <p>Не удалось загрузить записи. Проверь соединение.</p>
-          <button className="secondary" style={{ marginTop: 10 }} onClick={() => load(activeQuery, period)}>
-            Повторить
-          </button>
-        </div>
-      )}
-
+  const entryList = (
+    <>
       {entries.map((entry) => {
         const label = dayLabel(entry.createdAt);
         const showDay = label !== lastDay;
@@ -250,7 +186,7 @@ export function Journal() {
         return (
           <div key={entry.id}>
             {showDay && <h3 className="day-heading">{label}</h3>}
-            <div className="card">
+            <div className="entry-card">
               {editingId === entry.id ? (
                 <>
                   <AutoTextarea minRows={5} aria-label="Текст записи" value={editText} onChange={(e) => setEditText(e.target.value)} style={{ marginBottom: 8 }} />
@@ -288,18 +224,136 @@ export function Journal() {
           </div>
         );
       })}
+    </>
+  );
 
-      {!loading && !failed && entries.length === 0 && (
-        <div className="card">
-          <p>{activeQuery ? `Ничего не нашлось по запросу «${activeQuery}».${period !== "all" ? " Попробуй период «Всё время»." : ""}` : period !== "all" ? "За этот период записей нет." : "Пока пусто. Напиши первую запись выше."}</p>
+  // Плитки экрана: показываются в порядке из настроек, выключенные пропускаются. Сами записи ниже есть всегда.
+  const blocks: Record<string, JSX.Element | null> = {
+    write: <JournalComposer onSaved={() => load(activeQuery, period)} />,
+    week: (
+      <details className="card fold">
+        <summary>Итоги недели</summary>
+        <div className="fold-body">
+          {!lite && <WeekDigest />}
+          <WeekSummaryCard />
         </div>
-      )}
+      </details>
+    ),
+    principles: (
+      <details className="card fold principles-card">
+        <summary>
+          Мои принципы{principles.length > 0 ? ` (${principles.length})` : ""}
+        </summary>
+        <div className="fold-body">
+          {principles.length > 0 ? (
+            principles.map((p) => (
+              <p key={p.id} className="principle">
+                {p.content}
+              </p>
+            ))
+          ) : (
+            <p className="small">
+              Пока пусто. Принципы появятся, когда приложение заметит повторяющиеся мысли в твоих записях. Свои можно добавить в разделе <Link to="/memory">«Память»</Link>.
+            </p>
+          )}
+        </div>
+      </details>
+    ),
+    history: (
+      <details
+        className="card fold history-card"
+        id="journal-history"
+        open={historyOpen || !!activeQuery}
+        onToggle={(e) => setHistoryOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
+        <summary>
+          История записей
+          {entries.length > 0 && !activeQuery ? ` (${entries.length}${hasMore ? "+" : ""})` : ""}
+        </summary>
+        <div className="fold-body">
+          <input
+            ref={searchRef}
+            type="search"
+            aria-label="Поиск по дневнику"
+            placeholder="Поиск по записям"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ marginBottom: 10 }}
+          />
+          <div className="chips" role="group" aria-label="Период">
+            {PERIODS.map((p) => (
+              <button key={p.id} className="chip" aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {activeQuery && !loading && !failed && (
+            <p className="small" role="status" style={{ marginBottom: 8 }}>
+              Найдено записей: {entries.length}
+              {hasMore ? " и больше" : ""}
+            </p>
+          )}
+          {loading && entries.length === 0 && <p>Загрузка...</p>}
+          {failed && (
+            <div>
+              <p>Не удалось загрузить записи. Проверь соединение.</p>
+              <button className="secondary" style={{ marginTop: 10 }} onClick={() => load(activeQuery, period)}>
+                Повторить
+              </button>
+            </div>
+          )}
+          {entryList}
+          {!loading && !failed && entries.length === 0 && (
+            <p className="empty">{activeQuery ? `Ничего не нашлось по запросу «${activeQuery}».${period !== "all" ? " Попробуй период «Всё время»." : ""}` : period !== "all" ? "За этот период записей нет." : "Пока пусто. Напиши первую запись выше."}</p>
+          )}
+          {hasMore && (
+            <button className="secondary" style={{ width: "100%", marginTop: 10 }} onClick={showMore} disabled={loadingMore}>
+              {loadingMore ? "Загружаю..." : "Показать ещё"}
+            </button>
+          )}
+        </div>
+      </details>
+    ),
+  };
 
-      {hasMore && (
-        <button className="secondary" style={{ width: "100%" }} onClick={showMore} disabled={loadingMore}>
-          {loadingMore ? "Загружаю..." : "Показать ещё"}
+  return (
+    <div className="screen">
+      <header className="page-header page-header-row">
+        <div>
+          <h2>Дневник</h2>
+          <p>Пиши как в обычный дневник. ИИ предложит, что добавить в задачи и учёт, а ты подтвердишь.</p>
+        </div>
+        <div className="header-actions">
+          <EditButton onClick={() => setEditing(true)} />
+        </div>
+      </header>
+
+      <div className="journal-actions">
+        <Link to="/portrait" className="jact portrait">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+          </svg>
+          <span>
+            <b>Портрет</b>
+            <small>по дневнику</small>
+          </span>
+        </Link>
+        <button className="jact search" onClick={openSearch}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-4-4" />
+          </svg>
+          <span>
+            <b>Поиск</b>
+            <small>по записям</small>
+          </span>
         </button>
-      )}
+      </div>
+
+      {tiles.map((id) => (
+        <Fragment key={id}>{blocks[id]}</Fragment>
+      ))}
     </div>
   );
 }

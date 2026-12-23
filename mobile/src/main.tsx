@@ -8,6 +8,8 @@ import { startQuickNotes } from "../phone/quickNotes";
 import { bindNotificationTaps } from "../phone/native";
 import { startPendingAnalysis } from "../phone/pendingAnalysis";
 import { startAutoBackup } from "../phone/autoBackup";
+import { registerBookProvider } from "../phone/bookProvider";
+import { watchBooks } from "../phone/bookVectors";
 import { localRequest, refreshTimezone, ready } from "../shim/server";
 import * as streak from "../phone/streak";
 import { backfillStreak, streakEvent } from "../phone/streak";
@@ -34,6 +36,9 @@ startQuickNotes();
 bindNotificationTaps();
 startPendingAnalysis();
 startAutoBackup();
+
+registerBookProvider();
+watchBooks();
 
 // Один раз заполняем прошлое серии по уже выполненным задачам.
 void ready().then(async () => {

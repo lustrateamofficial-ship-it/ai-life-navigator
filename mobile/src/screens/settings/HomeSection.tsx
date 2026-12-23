@@ -6,7 +6,6 @@ import { useTiles } from "../../components/TileEditPage";
 // Плитки экранов: что показывать и в каком порядке. Свой набор для каждого экрана, без привязки ко времени суток.
 export function HomeSection() {
   const [screen, setScreen] = useState<ScreenId>("today");
-  const [ids, setIds] = useTiles(screen);
   return (
     <div className="home-section">
       <div className="seg-tabs" role="tablist" aria-label="Экран">
@@ -17,7 +16,13 @@ export function HomeSection() {
         ))}
       </div>
       <p className="custom-hint">Включай нужное и меняй порядок: тяни за точки слева. Маленькие плитки («½») встают по две в ряд, а одинокая сама растягивается на всю ширину, пустого места не остаётся.</p>
-      <TileEditor key={screen} screen={screen} ids={ids} onChange={setIds} />
+      {/* key: при смене экрана редактор создаётся заново и читает набор плиток именно этого экрана (раньше на «Дневнике» оставался набор «Сегодня» и страница падала) */}
+      <ScreenTiles key={screen} screen={screen} />
     </div>
   );
+}
+
+function ScreenTiles({ screen }: { screen: ScreenId }) {
+  const [ids, setIds] = useTiles(screen);
+  return <TileEditor screen={screen} ids={ids} onChange={setIds} />;
 }

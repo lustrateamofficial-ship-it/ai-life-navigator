@@ -58,7 +58,7 @@ export function WeightTile() {
       {logs.length >= 2 ? (
         <svg className="spark" viewBox={`0 0 ${W_} ${H_}`} preserveAspectRatio="none" aria-hidden="true">
           <path d={path} />
-          <circle cx={x(logs.length - 1)} cy={y(vals[vals.length - 1]!)} r="3.5" className="dot" />
+          <path d={`M${x(logs.length - 1).toFixed(1)} ${y(vals[vals.length - 1]!).toFixed(1)}h0`} className="dot" />
           {goal && <path d={`M2 ${y(goal).toFixed(1)} H${W_ - 2}`} className="goal-dash" />}
         </svg>
       ) : (

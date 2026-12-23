@@ -42,7 +42,7 @@ const fs = require("fs");
   ok("«Около года назад» находит запись на день раньше: " + (er && er.label), er && er.label === "Около года назад" && er.content.includes("год назад"));
 
   // 2. поиск по периоду + подсветка
-  await p.goto("http://localhost:8099/#/journal"); await p.reload(); await p.waitForTimeout(900);
+  await p.goto("http://localhost:8099/#/journal"); await p.reload(); await p.waitForTimeout(900); await p.evaluate(() => { const d = document.querySelector("#journal-history"); if (d) d.open = true; }); 
   await p.fill("input[type=search]", "работу"); await p.waitForTimeout(900);
   ok("подсветка найденного слова", (await p.locator("mark").count()) > 0);
   ok("счётчик найденных", (await p.innerText("body")).includes("Найдено записей: 6"));
@@ -58,9 +58,9 @@ const fs = require("fs");
   await p.fill("input[type=search]", ""); await p.waitForTimeout(800);
 
   // 3. «В задачи»
-  const priv = await p.locator(".card", { hasText: "Секретная личная запись" }).locator("button:has-text('В задачи')").count();
+  const priv = await p.locator(".entry-card", { hasText: "Секретная личная запись" }).locator("button:has-text('В задачи')").count();
   ok("личных записей больше нет: у каждой записи кнопка «В задачи»", priv === 1);
-  await p.locator(".card", { hasText: "позвонить врачу завтра" }).locator("button:has-text('В задачи')").click(); await p.waitForTimeout(900);
+  await p.locator(".entry-card", { hasText: "позвонить врачу завтра" }).locator("button:has-text('В задачи')").click(); await p.waitForTimeout(900);
   ok("показано предложение задачи", (await p.innerText("body")).includes("Задача: Позвонить врачу"));
   const before = await p.evaluate(async () => (await window.__api("GET", "/tasks")).body.length ?? (await window.__api("GET", "/tasks")).body.tasks?.length);
   await p.click("button:has-text('Добавить (')"); await p.waitForTimeout(900);

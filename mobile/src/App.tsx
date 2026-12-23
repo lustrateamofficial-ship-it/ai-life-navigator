@@ -19,6 +19,8 @@ import { Trash } from "./screens/Trash";
 import { Mission } from "./screens/Mission";
 import { Habits } from "./screens/Habits";
 import { Finance } from "./screens/Finance";
+import { Mentor } from "./screens/Mentor";
+import { MentorKnowledge } from "./screens/MentorKnowledge";
 import { AppLock } from "./components/AppLock";
 import { ReminderBanner } from "./components/ReminderBanner";
 import { Frozen } from "./screens/Frozen";
@@ -85,6 +87,8 @@ export function App() {
         <Route path="/mission" element={<Mission />} />
         <Route path="/habits" element={<Habits />} />
         <Route path="/finance" element={<Finance />} />
+        <Route path="/mentor" element={<Mentor />} />
+        <Route path="/mentor/knowledge" element={<MentorKnowledge />} />
         <Route path="/week-review" element={<WeekReview />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="*" element={<Today />} />

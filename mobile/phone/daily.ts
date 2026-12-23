@@ -159,7 +159,7 @@ export function lifeLeft(s: DailySettings, now = new Date()): LifeLeft | null {
 }
 
 export function lifeLeftText(l: LifeLeft): string {
-  return `Недель прожито ≈ ${nf(l.lived)}, впереди ещё ≈ ${nf(l.weeks)} ${plural(l.weeks, "неделя", "недели", "недель")} (${String(l.years).replace(".", ",")} ${plural(Math.floor(l.years), "год", "года", "лет")}). Оценка условная.`;
+  return `Недель прожито ≈ ${nf(l.lived)}, впереди ещё ≈ ${nf(l.weeks)} ${plural(l.weeks, "неделя", "недели", "недель")} (${String(l.years).replace(".", ",")} ${plural(Math.floor(l.years), "год", "года", "лет")}).`;
 }
 
 // Подсказка, когда дата рождения не указана и недели посчитать нельзя.

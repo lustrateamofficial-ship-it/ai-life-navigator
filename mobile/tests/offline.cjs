@@ -27,7 +27,7 @@ const ok = (n, v) => console.log((v ? "ДА  " : "НЕТ ") + n);
 
   // после перезапуска без сети запись на месте, поиск и правка работают
   await p.reload(); await p.waitForTimeout(1500);
-  await p.goto("http://localhost:8099/#/journal"); await p.waitForTimeout(1200);
+  await p.goto("http://localhost:8099/#/journal"); await p.waitForTimeout(1200); await p.evaluate(() => { const d = document.querySelector("#journal-history"); if (d) d.open = true; }); 
   ok("после перезапуска запись видна", (await p.innerText("body")).includes("позвонить врачу"));
   await p.fill("input[type=search]", "врачу"); await p.waitForTimeout(900);
   ok("поиск работает без сети", (await p.locator(".entry-text").count()) === 1);

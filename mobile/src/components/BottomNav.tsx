@@ -2,7 +2,7 @@ import { useState } from "react";
 import { usePath } from "react-router-dom";
 import { AddSheet } from "./AddSheet";
 
-// Раздел 6: главная нижняя навигация — ровно 5 пунктов, не выводить 10-12 разделов на главный экран.
+// Раздел 6: главная нижняя навигация — 5 пунктов и кнопка «+», не выводить 10-12 разделов на главный экран.
 // Дневник — основа приложения, поэтому у него своё место в навигации; «Аналитика» переехала
 // на экран «Я», где лежат остальные вторичные разделы.
 // Иконки — единый набор линейных SVG вместо эмодзи: эмодзи выглядят по-разному на iOS, Android и
@@ -33,6 +33,13 @@ const ICONS: Record<string, JSX.Element> = {
       <circle cx="12" cy="12" r="1.2" fill="currentColor" />
     </>
   ),
+  mentor: (
+    <>
+      <circle cx="12" cy="7.5" r="3.6" />
+      <path d="M8.6 9.4c.2 4.6 1.4 7.4 3.4 9.6 2-2.2 3.2-5 3.4-9.6" />
+      <path d="M4 21c.4-2.6 2.6-4 5.4-4.4M20 21c-.4-2.6-2.6-4-5.4-4.4" />
+    </>
+  ),
   me: (
     <>
       <circle cx="12" cy="8" r="4" />
@@ -46,6 +53,7 @@ const ITEMS = [
   { to: "/", icon: "home", label: "Сегодня", own: ["/", "/week-review"] },
   { to: "/journal", icon: "journal", label: "Дневник", own: ["/journal"] },
   { to: "/plans", icon: "tasks", label: "Планы", own: ["/plans", "/plan-tomorrow"] },
+  { to: "/mentor", icon: "mentor", label: "Наставник", own: ["/mentor", "/mentor/knowledge"] },
   { to: "/me", icon: "me", label: "Я", own: ["/me", "/habits", "/finance", "/ideas", "/memory", "/mission", "/analytics", "/trash", "/settings", "/portrait"] },
 ];
 
@@ -72,7 +80,7 @@ function Item({ item }: { item: (typeof ITEMS)[number] }) {
   );
 }
 
-// Четыре раздела и по центру кнопка «+» для быстрого добавления.
+// Пять разделов и кнопка «+» для быстрого добавления между вторым и третьим.
 export function BottomNav() {
   const [adding, setAdding] = useState(false);
   return (
@@ -87,6 +95,7 @@ export function BottomNav() {
         </button>
         <Item item={ITEMS[2]!} />
         <Item item={ITEMS[3]!} />
+        <Item item={ITEMS[4]!} />
       </nav>
       {adding && <AddSheet onClose={() => setAdding(false)} />}
     </>

@@ -367,6 +367,8 @@ model CalendarEvent {
 enum ReminderRecurrence {
   once
   daily
+  weekdays
+  weekends
   weekly
   monthly
 }

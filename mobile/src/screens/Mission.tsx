@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { hapticNotification } from "../platform/sdk";
+import { AutoTextarea } from "../components/AutoTextarea";
 
 const FIELDS = [
   { key: "desiredLife", label: "Какой жизнью я хочу жить?" },
@@ -22,11 +23,17 @@ export function Mission() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [baseline, setBaseline] = useState(JSON.stringify(EMPTY)); // что сохранено сейчас: по нему видно, есть ли несохранённые правки
 
   useEffect(() => {
     api
       .get<Partial<Answers> | null>("/mission")
-      .then((m) => m && setAnswers({ ...EMPTY, ...Object.fromEntries(FIELDS.map((f) => [f.key, m[f.key] ?? ""])) }))
+      .then((m) => {
+        if (!m) return;
+        const a = { ...EMPTY, ...Object.fromEntries(FIELDS.map((f) => [f.key, m[f.key] ?? ""])) } as Answers;
+        setAnswers(a);
+        setBaseline(JSON.stringify(a));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -37,11 +44,16 @@ export function Mission() {
     try {
       await api.put("/mission", answers);
       hapticNotification("success");
+      setBaseline(JSON.stringify(answers));
       setSaved(true);
+      window.setTimeout(() => setSaved(false), 2600);
     } finally {
       setSaving(false);
     }
   }
+
+  const dirty = JSON.stringify(answers) !== baseline;
+  const filled = FIELDS.filter((f) => answers[f.key].trim()).length;
 
   return (
     <div className="screen">
@@ -60,18 +72,24 @@ export function Mission() {
             <label className="card-title" htmlFor={`m-${f.key}`} style={{ display: "block" }}>
               {f.label}
             </label>
-            <textarea id={`m-${f.key}`} rows={3} value={answers[f.key]} onChange={(e) => setAnswers({ ...answers, [f.key]: e.target.value })} />
+            <AutoTextarea id={`m-${f.key}`} minRows={3} value={answers[f.key]} onChange={(e) => (setSaved(false), setAnswers({ ...answers, [f.key]: e.target.value }))} />
           </div>
         ))}
       {!loading && (
-        <button className="primary" onClick={save} disabled={saving}>
-          {saving ? "Сохраняю..." : "Сохранить"}
-        </button>
-      )}
-      {saved && (
-        <p className="mt" style={{ color: "var(--green)" }} role="status">
-          Сохранено.
-        </p>
+        <div className={`save-bar ${saved ? "done" : dirty ? "dirty" : ""}`} role="status" aria-live="polite">
+          <span className="save-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </span>
+          <span className="save-text">
+            <b>{saved ? "Миссия сохранена" : dirty ? "Есть несохранённые изменения" : "Всё сохранено"}</b>
+            <small>{saved ? "ИИ будет учитывать её в советах" : `Заполнено ${filled} из ${FIELDS.length}`}</small>
+          </span>
+          <button className="primary compact" onClick={save} disabled={saving || !dirty}>
+            {saving ? "Сохраняю..." : "Сохранить"}
+          </button>
+        </div>
       )}
     </div>
   );

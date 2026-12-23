@@ -37,7 +37,7 @@ export const TILES: Record<ScreenId, TileDef[]> = {
     { id: "write", label: "Поле записи", hint: "Новая запись и подсказки" },
     { id: "week", label: "Итоги недели", hint: "Сводка по записям за неделю" },
     { id: "principles", label: "Мои принципы", hint: "Что приложение заметило в твоих записях" },
-    { id: "search", label: "Поиск и период", hint: "Найти запись или выбрать период" },
+    { id: "history", label: "История записей", hint: "Все записи, поиск и период: свёрнуто в одну вкладку" },
   ],
   plans: [
     { id: "tasks", label: "Задачи", hint: "Список дел, сроки и напоминания" },
@@ -93,6 +93,12 @@ function introLayouts(): Layouts {
 
 function cleanList(v: unknown, screen: ScreenId): string[] | null {
   if (!Array.isArray(v)) return null;
+  if (screen === "journal") {
+    // Раньше были «Поиск и период» и записи под ними всегда; теперь всё это одна вкладка «История записей».
+    const had = v.includes("search");
+    v = v.map((x) => (x === "search" ? "history" : x));
+    if (!had && !v.includes("history")) v = [...v, "history"];
+  }
   const known = new Set(ids(screen));
   const seen = new Set<string>();
   return v.filter((x): x is string => typeof x === "string" && known.has(x) && !seen.has(x) && !!seen.add(x));

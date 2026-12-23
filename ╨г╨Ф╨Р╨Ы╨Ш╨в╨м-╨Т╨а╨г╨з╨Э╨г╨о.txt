@@ -34,3 +34,12 @@ mobile/shim/zustand.ts
 Добавлено в 1.33.0:
 mobile/src/components/HomeCustomize.tsx
 (в 1.33.1 удалять ничего нового не нужно)
+
+Добавлено в 1.34.3 (остатки старого сервера, из-за них падает проверка типов «npx tsc» на GitHub; приложению они не нужны):
+backend/src/bot/            (вся папка)
+backend/src/jobs/           (вся папка)
+backend/src/middleware/     (вся папка)
+backend/src/index.ts
+backend/src/config/sentry.ts
+backend/src/services/ai/providers/transcription.ts
+Если какого-то из них у тебя уже нет, просто пропусти.

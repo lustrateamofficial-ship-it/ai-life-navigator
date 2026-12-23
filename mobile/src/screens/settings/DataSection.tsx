@@ -2,7 +2,7 @@ import { useState, type ChangeEvent } from "react";
 import { api } from "../../api/client";
 import { localRequest } from "../../../shim/server";
 import { localDayKey } from "../../utils/format";
-import { AutoBackupCard } from "../../components/QuickAndBackupCards";
+import { AutoBackupCard, BackupNudgeCard } from "../../components/QuickAndBackupCards";
 import { RestorePointsCard } from "../../components/RestorePointsCard";
 import { markBackupDone } from "../../components/BackupNudge";
 import { buildDiaryEpub } from "../../../phone/epub";
@@ -21,6 +21,7 @@ function downloadBytes(bytes: Uint8Array, name: string) {
 }
 
 const RESTORE_LABELS: Record<string, string> = {
+  books: "Книги Наставника",
   profile: "Профиль",
   mission: "Миссия",
   goals: "Цели",
@@ -263,6 +264,7 @@ export function DataSection({ notify }: { notify: (text: string) => void }) {
       </div>
 
       <AutoBackupCard />
+      <BackupNudgeCard />
 
       <RestorePointsCard />
         </div>

@@ -25,7 +25,7 @@ const { chromium } = require("playwright");
   await p.getByLabel("удалить цель").click(); await p.waitForTimeout(600);
   console.log("цель удалена:", !(await txt()).includes("Моя цель"));
   // запись дневника
-  await p.goto("http://localhost:8099/#/journal"); await p.waitForTimeout(700);
+  await p.goto("http://localhost:8099/#/journal"); await p.waitForTimeout(700); await p.evaluate(() => { const d = document.querySelector("#journal-history"); if (d) d.open = true; }); 
   await p.getByLabel("удалить").first().click(); await p.waitForTimeout(600);
   console.log("запись удалена:", !(await txt()).includes("тест"));
   console.log("ERRORS", errs);

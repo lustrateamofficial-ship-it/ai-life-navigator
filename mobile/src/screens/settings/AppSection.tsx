@@ -46,11 +46,17 @@ export function AppSection({ notify }: { notify: (text: string) => void }) {
     <>
       <div className="card">
         <div className="card-title">Отклик на действия</div>
-        <div className="block-row" style={{ borderBottom: 0, padding: 0 }}>
-          <div className="block-text">
+        <div className="set-row">
+          <span className="set-ic" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="8" y="4" width="8" height="16" rx="2" />
+              <path d="M4 9v6M20 9v6M2 11v2M22 11v2" />
+            </svg>
+          </span>
+          <span className="set-text">
             <b>Вибрация</b>
             <small>Короткий отклик, когда записал вес, отметил задачу или сохранил запись</small>
-          </div>
+          </span>
           <button role="switch" aria-checked={haptics} aria-label="Вибрация при действиях" className={haptics ? "switch on" : "switch"} onClick={() => { setHaptics(!haptics); setHapticsState(!haptics); }} />
         </div>
       </div>

@@ -10,6 +10,7 @@ import { budgetRouter } from "../phone/budget";
 import { trashRouter, trashBefore, trashAfter } from "../phone/trash";
 import { collectExtras, applyExtras } from "../phone/phoneExtras";
 import { logError } from "../phone/errorLog";
+import { exportBooks, restoreBooks, BOOKS_BACKUP_KEY } from "../phone/bookBackup";
 import { authRouter } from "../../backend/src/routes/auth";
 import { profileRouter } from "../../backend/src/routes/profile";
 import { missionRouter } from "../../backend/src/routes/mission";
@@ -139,6 +140,12 @@ export async function localRequest(method: string, path: string, body?: unknown)
     extras = plainBody.phoneExtras;
     delete plainBody.phoneExtras;
   }
+  // Книги Наставника едут в файле копии отдельным разделом и возвращаются в свою базу.
+  let books: unknown = undefined;
+  if (method.toUpperCase() === "POST" && path === "/account/restore" && plainBody && typeof plainBody === "object" && BOOKS_BACKUP_KEY in plainBody) {
+    books = plainBody[BOOKS_BACKUP_KEY];
+    delete plainBody[BOOKS_BACKUP_KEY];
+  }
   const pendingTrash = await trashBefore(method, path).catch(() => null);
   let res;
   try {
@@ -150,12 +157,19 @@ export async function localRequest(method: string, path: string, body?: unknown)
   if (res.status >= 500) logError(new Error(`Ответ ${res.status}`), `${method} ${path}`);
   if (pendingTrash && res.status < 300) await trashAfter(pendingTrash).catch((e) => logError(e, "корзина"));
   if (extras !== undefined && res.status < 300) applyExtras(extras);
+  if (books !== undefined && res.status < 300) {
+    const added = await restoreBooks(books).catch((e) => (logError(e, "восстановление книг"), 0));
+    const b: any = res.body;
+    if (b && typeof b === "object" && b.summary && typeof b.summary === "object") b.summary.books = added;
+  }
   if (method.toUpperCase() !== "GET" && path.startsWith("/tasks") && res.status < 300) void recordDayDone().catch(() => undefined);
   let outBody: any = res.body;
   if (method.toUpperCase() === "GET" && path === "/account/export" && outBody instanceof Uint8Array) {
     try {
       const data = JSON.parse(new TextDecoder().decode(outBody));
       data.phoneExtras = collectExtras();
+      const books = await exportBooks();
+      if (books.length) data[BOOKS_BACKUP_KEY] = books;
       outBody = new TextEncoder().encode(JSON.stringify(data, null, 2));
     } catch {
       /* оставляем файл как есть: настройки телефона в него не попадут */
