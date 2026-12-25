@@ -49,5 +49,5 @@ export function SageFace({ state }: { state: SageState }) {
     const ctx = ref.current?.getContext("2d");
     if (ctx) drawSageHead(ctx, state, t);
   }, [state]);
-  return <canvas ref={ref} className="sage-face" width={22} height={22} data-state={state} aria-hidden="true" />;
+  return <canvas ref={ref} className="sage-face" width={28} height={28} data-state={state} aria-hidden="true" />;
 }

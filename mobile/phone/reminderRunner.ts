@@ -5,6 +5,7 @@ import { prisma } from "../shim/prisma";
 import { ready } from "../shim/server";
 import { isNative, syncNativeReminders } from "./native";
 import { nextTrigger } from "./recurrence";
+import { readSchedule, dueBetween, SCHEDULE_EVENT } from "./weekSchedule";
 import { EVENING_BODY, eveningParts, readEvening } from "./evening";
 
 export const REMINDER_EVENT = "navigator:reminder";
@@ -38,6 +39,27 @@ export async function checkReminders(now = new Date()) {
   }
 }
 
+// Напоминания из расписания недели. В браузере проверяем, пока приложение открыто; в Android-сборке их ставит система.
+let lastCheck = new Date();
+const firedToday = new Set<string>();
+export function checkSchedule(now = new Date()) {
+  const since = lastCheck;
+  lastCheck = now;
+  if (isNative()) return;
+  const gap = now.getTime() - since.getTime();
+  // После долгого простоя не засыпаем напоминаниями: берём только последние 5 минут.
+  const from = gap > 5 * 60_000 ? new Date(now.getTime() - 5 * 60_000) : since;
+  for (const o of dueBetween(readSchedule(), from, now)) {
+    if (firedToday.has(o.key)) continue;
+    firedToday.add(o.key);
+    void notify(o.title);
+  }
+}
+export function resetScheduleCheck(now = new Date()) {
+  lastCheck = now;
+  firedToday.clear();
+}
+
 const EVENING_DONE_KEY = "navigator:evening-last";
 
 // В браузере вечерний вопрос показывается, когда приложение открыто и время уже наступило.
@@ -69,7 +91,9 @@ export function startReminderRunner() {
   const tick = () => {
     void checkReminders().catch(() => {});
     void checkEvening().catch(() => {});
+    checkSchedule();
   };
+  window.addEventListener(SCHEDULE_EVENT, () => void syncNativeReminders());
   setTimeout(tick, 1500);
   setTimeout(() => void syncNativeReminders(), 2000);
   setInterval(tick, 30_000);

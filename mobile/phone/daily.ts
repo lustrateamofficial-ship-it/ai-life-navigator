@@ -1,6 +1,7 @@
 // Утро и вечер: сводка на день и вечернее «план на завтра».
 // Всё считается на телефоне. Погода берётся из бесплатного Open-Meteo (ключ не нужен) и кладётся в кэш,
 // поэтому без интернета показывается последний прогноз, а если его нет, строка с погодой просто пропускается.
+import { readSchedule, linesFor } from "./weekSchedule";
 import { goalLine, readStart } from "./weightGoal";
 import { prisma } from "../shim/prisma";
 import { occurrencesIn } from "./recurrence";
@@ -165,6 +166,8 @@ export function lifeLeftText(l: LifeLeft): string {
 // Подсказка, когда дата рождения не указана и недели посчитать нельзя.
 export const LIFE_HINT = "Укажи дату рождения в Настройках («Утро и вечер»), и здесь появится, сколько недель прожито и сколько впереди.";
 
+import { dayAndNight, type Hourly, type Part } from "./weatherParse";
+
 // ── погода ──
 
 export interface DayWeather {
@@ -172,6 +175,9 @@ export interface DayWeather {
   tmax: number;
   tmin: number;
   pop: number | null; // вероятность осадков, %
+  // Подробно: днём (от восхода до заката) и ночью (от заката до следующего восхода). Нет в старом кэше.
+  day?: Part | null;
+  night?: Part | null;
 }
 interface WeatherCache {
   fetchedAt: number;
@@ -207,10 +213,33 @@ export function describeCode(code: number): string {
 
 const sign = (n: number) => (n > 0 ? `+${n}` : String(n));
 
+function partText(p: Part, withFeels: boolean): string {
+  const t = p.tmin === p.tmax ? `${sign(p.tmin)}°` : `${sign(p.tmin)}…${sign(p.tmax)}°`;
+  const out = [t, describeCode(p.code)];
+  if (withFeels && p.feels !== null && Math.abs(p.feels - Math.round((p.tmin + p.tmax) / 2)) >= 2) out.push(`ощущается ${sign(p.feels)}°`);
+  if (p.pop !== null && p.pop >= 30) out.push(`осадки ${p.pop}%`);
+  if (p.wind !== null && p.wind >= 8) out.push(`ветер до ${p.wind} м/с`);
+  return out.filter(Boolean).join(", ");
+}
+
+// Одна строка для уведомлений и сводки.
 export function weatherText(w: DayWeather): string {
+  if (w.day || w.night) {
+    const a = [w.day ? `днём ${partText(w.day, false)}` : "", w.night ? `ночью ${partText(w.night, false)}` : ""].filter(Boolean);
+    return a.join("; ");
+  }
   const parts = [describeCode(w.code), `${sign(w.tmin)}…${sign(w.tmax)}°`];
   if (w.pop !== null && w.pop >= 30) parts.push(`осадки ${w.pop}%`);
   return parts.filter(Boolean).join(", ");
+}
+
+// Подробно, по строкам: отдельно день и ночь. Старый кэш без разбивки даёт одну строку.
+export function weatherLines(w: DayWeather): Array<{ label: string; text: string }> {
+  const out: Array<{ label: string; text: string }> = [];
+  if (w.day) out.push({ label: "День", text: partText(w.day, true) });
+  if (w.night) out.push({ label: "Ночь", text: partText(w.night, true) });
+  if (!out.length) out.push({ label: "", text: weatherText(w) });
+  return out;
 }
 
 export function weatherFor(date: Date): DayWeather | null {
@@ -241,18 +270,23 @@ export async function refreshWeather(force = false): Promise<boolean> {
   try {
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}` +
-      `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=8`;
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset` +
+      `&hourly=temperature_2m,apparent_temperature,weather_code,precipitation_probability,wind_gusts_10m&wind_speed_unit=ms&timezone=auto&forecast_days=9`;
     const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
     if (!res.ok) return false;
-    const d = (await res.json())?.daily;
+    const body = await res.json();
+    const d = body?.daily;
+    const hr = body?.hourly;
     if (!d || !Array.isArray(d.time)) return false;
+    const hourly: Hourly | null = hr && Array.isArray(hr.time) ? { time: hr.time, temp: hr.temperature_2m ?? [], feels: hr.apparent_temperature ?? [], code: hr.weather_code ?? [], pop: hr.precipitation_probability ?? [], wind: hr.wind_gusts_10m ?? [] } : null;
     const days: Record<string, DayWeather> = {};
     d.time.forEach((t: string, i: number) => {
       const tmax = d.temperature_2m_max?.[i];
       const tmin = d.temperature_2m_min?.[i];
       if (typeof tmax !== "number" || typeof tmin !== "number") return;
       const pop = d.precipitation_probability_max?.[i];
-      days[t] = { code: Number(d.weather_code?.[i] ?? -1), tmax: Math.round(tmax), tmin: Math.round(tmin), pop: typeof pop === "number" ? Math.round(pop) : null };
+      const dn = hourly ? dayAndNight(hourly, t, d.sunrise?.[i], d.sunset?.[i], d.sunrise?.[i + 1]) : { day: null, night: null };
+      days[t] = { code: Number(d.weather_code?.[i] ?? -1), tmax: Math.round(tmax), tmin: Math.round(tmin), pop: typeof pop === "number" ? Math.round(pop) : null, ...(dn.day || dn.night ? dn : {}) };
     });
     localStorage.setItem(WEATHER_KEY, JSON.stringify({ fetchedAt: Date.now(), lat: s.lat, lon: s.lon, days } satisfies WeatherCache));
     return true;
@@ -270,7 +304,7 @@ export interface PlanTask {
 export interface ScheduleLine {
   time: string; // "ЧЧ:ММ"
   text: string;
-  kind: "event" | "task" | "reminder";
+  kind: "event" | "task" | "reminder" | "routine";
 }
 export interface DayBrief {
   date: Date;
@@ -334,6 +368,7 @@ export async function scheduleFor(date: Date): Promise<ScheduleLine[]> {
   // Повторяющиеся напоминания (каждый день, по будням, раз в неделю и т. д.) попадают в тот день, когда сработают.
   const rems = await prisma.reminder.findMany({ where: { active: true, triggerAt: { lt: to } } });
   for (const r of rems) for (const at of occurrencesIn(r, from, to)) lines.push({ time: hhmm(at), text: r.title, kind: "reminder" });
+  for (const l of linesFor(readSchedule(), date)) lines.push({ time: l.time, text: l.text, kind: "routine" });
   return lines.sort((a, b) => a.time.localeCompare(b.time));
 }
 

@@ -33,11 +33,13 @@ const ICONS: Record<string, JSX.Element> = {
       <circle cx="12" cy="12" r="1.2" fill="currentColor" />
     </>
   ),
+  // ворота тории: у Наставника своя узнаваемая иконка, не похожая на человечка «Я»
   mentor: (
     <>
-      <circle cx="12" cy="7.5" r="3.6" />
-      <path d="M8.6 9.4c.2 4.6 1.4 7.4 3.4 9.6 2-2.2 3.2-5 3.4-9.6" />
-      <path d="M4 21c.4-2.6 2.6-4 5.4-4.4M20 21c-.4-2.6-2.6-4-5.4-4.4" />
+      <path d="M2.5 6c4 1.6 15 1.6 19 0" />
+      <path d="M5 10h14" />
+      <path d="M6.5 7.2V21M17.5 7.2V21" />
+      <path d="M12 10.2v3.2" />
     </>
   ),
   me: (
@@ -88,14 +90,14 @@ export function BottomNav() {
       <nav className="bottom-nav" aria-label="Основная навигация">
         <Item item={ITEMS[0]!} />
         <Item item={ITEMS[1]!} />
+        <Item item={ITEMS[2]!} />
+        <Item item={ITEMS[3]!} />
+        <Item item={ITEMS[4]!} />
         <button className="nav-fab" aria-label="Создать" aria-haspopup="dialog" onClick={() => setAdding(true)}>
           <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
         </button>
-        <Item item={ITEMS[2]!} />
-        <Item item={ITEMS[3]!} />
-        <Item item={ITEMS[4]!} />
       </nav>
       {adding && <AddSheet onClose={() => setAdding(false)} />}
     </>

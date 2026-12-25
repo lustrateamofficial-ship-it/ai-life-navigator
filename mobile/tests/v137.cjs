@@ -93,7 +93,7 @@ function makeEpub(extra = []) {
 
   // вопрос не по книге: ссылок нет, наставник знает, что ничего не нашлось
   await p.waitForTimeout(2500);
-  await p.getByRole("button", { name: "Начать новый разговор" }).click(); await p.getByRole("button", { name: "Начать новый разговор" }).click(); await p.waitForTimeout(500);
+  await p.locator(".mentor-pencil").click(); await p.getByRole("button", { name: /Начать новый разговор/ }).click(); await p.getByRole("button", { name: /Точно начать заново/ }).click(); await p.waitForTimeout(500);
   await p.fill(".mentor-input input", "Расскажи про космос, ракету и океан"); await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelectorAll(".mm.ai").length >= 1 && !document.querySelector(".mm-think"), null, { timeout: 12000 }); await p.waitForTimeout(2500);
   ok("не по теме: нет карточки книги во втором ответе", await p.locator(".mm.ai").last().locator(".mm-book").count() === 0);
@@ -107,7 +107,7 @@ function makeEpub(extra = []) {
   ok("книга убрана", await p.locator(".book-card").count() === 0);
   await p.goto(U + "#/mentor"); await p.waitForTimeout(600);
   await p.evaluate(() => localStorage.removeItem("navigator:mentor-usage"));
-  await p.getByRole("button", { name: "Начать новый разговор" }).click(); await p.getByRole("button", { name: "Начать новый разговор" }).click(); await p.waitForTimeout(500);
+  await p.locator(".mentor-pencil").click(); await p.getByRole("button", { name: /Начать новый разговор/ }).click(); await p.getByRole("button", { name: /Точно начать заново/ }).click(); await p.waitForTimeout(500);
   const k0 = kinds.rewrite;
   await p.fill(".mentor-input input", "Просто привет"); await p.keyboard.press("Enter"); await p.waitForSelector(".mm.ai:not(.mm-think)", { timeout: 12000 }); await p.waitForTimeout(500);
   ok("без книг: инструкция «книги не загружены» и без поиска", mentorPrompts[2].includes("Книги пока не загружены") && kinds.rewrite === k0);

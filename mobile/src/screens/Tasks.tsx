@@ -1,88 +1,53 @@
 import { toast } from "../../phone/feedback";
 import { SwipeRow } from "../components/SwipeRow";
 import { AutoTextarea } from "../components/AutoTextarea";
+import { WhenSheet } from "../components/WhenSheet";
 import { Reminders } from "./Reminders";
 import { confirmDelete } from "../utils/format";
 import { IconBell, IconClose, IconEdit, IconUndo } from "../components/Icons";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
 import { hapticImpact, hapticNotification } from "../platform/sdk";
 import { celebrateIfDayDone } from "../../phone/celebrate";
+import { keyOf, parseTaskText } from "../../phone/taskParse";
+import { dateKey, dayHeading, deadlineOf, groupTasks, REPEAT_LABEL, whenLabel, type TaskLike, type When } from "../../phone/taskGroups";
 
-interface Task {
-  id: string;
-  title: string;
-  status: string;
+interface Task extends TaskLike {
   priority: string;
-  deadline?: string | null;
   recurrence?: string | null;
-  completedAt?: string | null;
-  remindAt?: string | null;
   remindActive?: boolean;
 }
 
-const RANGES = [
-  { key: "today", label: "Сегодня" },
-  { key: "tomorrow", label: "Завтра" },
-  { key: "week", label: "Неделя" },
-  { key: "all", label: "Все" },
-  { key: "done", label: "Выполненные" },
-];
-
-const REPEAT_LABEL: Record<string, string> = { daily: "каждый день", weekdays: "по будням", weekends: "по выходным", weekly: "каждую неделю", monthly: "каждый месяц" };
-
-// Срок хранится как полдень выбранного дня по UTC: так задача попадает в нужный день при любом часовом поясе.
-const dateKey = (iso?: string | null) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
-const deadlineOf = (key: string) => (key ? `${key}T12:00:00.000Z` : null);
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
-const fmtRemind = (iso: string) => new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const fmtDone = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
-// Значение для <input type="datetime-local">: то же местное время, что сохранено.
-function toLocalInput(iso?: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-const remindIso = (local: string) => (local ? new Date(local).toISOString() : null);
+// Местное «дата + время» в момент UTC для напоминания.
+const remindIso = (date: string, time: string) => new Date(`${date}T${time}:00`).toISOString();
+const timeOf = (iso?: string | null) => (iso ? hhmm(iso) : null);
 
-// Поля срока, напоминания и повтора: одинаковые при создании и при правке задачи.
-function TaskFields({ date, onDate, remind, onRemind, repeat, onRepeat, idPrefix }: { date: string; onDate: (v: string) => void; remind: string; onRemind: (v: string) => void; repeat: string; onRepeat: (v: string) => void; idPrefix: string }) {
-  return (
-    <div className="task-fields">
-      <label htmlFor={`${idPrefix}-date`}>
-        <span className="small">Срок</span>
-        <input id={`${idPrefix}-date`} type="date" value={date} onChange={(e) => onDate(e.target.value)} />
-      </label>
-      <label htmlFor={`${idPrefix}-remind`}>
-        <span className="small">Напомнить</span>
-        <input id={`${idPrefix}-remind`} type="datetime-local" value={remind} onChange={(e) => onRemind(e.target.value)} />
-      </label>
-      <label htmlFor={`${idPrefix}-repeat`}>
-        <span className="small">Повтор</span>
-        <select id={`${idPrefix}-repeat`} value={repeat} onChange={(e) => onRepeat(e.target.value)}>
-          <option value="">Не повторять</option>
-          <option value="daily">Каждый день</option>
-          <option value="weekdays">По будням</option>
-          <option value="weekends">По выходным</option>
-          <option value="weekly">Каждую неделю</option>
-          <option value="monthly">Каждый месяц</option>
-        </select>
-      </label>
-    </div>
-  );
+function whenOfTask(t: Task): When {
+  return { date: dateKey(t.deadline) || null, time: timeOf(t.remindAt), repeat: t.recurrence ?? null, someday: t.status === "postponed" && !t.deadline };
 }
+
+// Поля для сохранения: срок, напоминание, повтор и статус «когда-нибудь» из выбранного срока.
+function payloadOf(w: When, today: string) {
+  if (w.someday) return { deadline: null, remindAt: null, recurrence: null, status: "postponed" as const };
+  const date = w.date ?? today;
+  return { deadline: deadlineOf(date), remindAt: w.time ? remindIso(date, w.time) : null, recurrence: w.repeat, status: "todo" as const };
+}
+
+type Tab = "today" | "soon" | "someday" | "journal";
 
 export function Tasks({ embedded = false, autoAdd = false }: { embedded?: boolean; autoAdd?: boolean } = {}) {
-  const [range, setRange] = useState("today");
+  const [tab, setTab] = useState<Tab>("today");
   const [tasks, setTasks] = useState<Task[]>([]);
-  const [quickInput, setQuickInput] = useState("");
-  const [quickDate, setQuickDate] = useState("");
-  const [quickRemind, setQuickRemind] = useState("");
-  const [quickRepeat, setQuickRepeat] = useState("");
+  const [input, setInput] = useState("");
+  const [override, setOverride] = useState<Partial<When>>({});
+  const [sheet, setSheet] = useState<"new" | string | null>(null); // "new" или id править задачу
   const [adding, setAdding] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [showDoneToday, setShowDoneToday] = useState(false);
+  const [journalMax, setJournalMax] = useState(30);
   const [swipeUsed, setSwipeUsed] = useState(() => {
     try {
       return localStorage.getItem("navigator:swipe-used") === "1";
@@ -99,14 +64,30 @@ export function Tasks({ embedded = false, autoAdd = false }: { embedded?: boolea
     }
   }
 
+  const todayKey = keyOf(new Date());
   async function load() {
-    setTasks(await api.get<Task[]>(`/tasks?range=${range}`));
+    setTasks(await api.get<Task[]>("/tasks?range=all"));
   }
-
   useEffect(() => {
-    load();
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [range]);
+  }, []);
+
+  const groups = useMemo(() => groupTasks(tasks, todayKey), [tasks, todayKey]);
+  const counts = {
+    today: groups.overdue.length + groups.today.length + groups.undated.length,
+    soon: groups.soon.reduce((a, g) => a + g.tasks.length, 0) + groups.later.length,
+    someday: groups.someday.length,
+  };
+
+  // Что получится при добавлении: распознанное из текста, поверх него выбранное руками.
+  const parsed = useMemo(() => parseTaskText(input, new Date()), [input]);
+  const when: When = useMemo(() => {
+    const base: When = { date: parsed.date, time: parsed.time, repeat: parsed.repeat, someday: parsed.someday };
+    const o = { ...base, ...override };
+    if (!o.someday && !o.date) o.date = todayKey; // без слов о сроке задача идёт на сегодня
+    return o;
+  }, [parsed, override, todayKey]);
 
   async function toggle(task: Task) {
     if (togglingId) return; // защита от двойного тапа на медленной сети
@@ -123,41 +104,39 @@ export function Tasks({ embedded = false, autoAdd = false }: { embedded?: boolea
   }
 
   async function quickAdd() {
-    if (!quickInput.trim() || adding) return;
+    if (!input.trim() || adding) return;
     setAdding(true);
     try {
+      const p = payloadOf(when, todayKey);
       await api.post("/tasks", {
-        title: quickInput,
-        ...(quickDate ? { deadline: deadlineOf(quickDate) } : {}),
-        ...(quickRemind ? { remindAt: remindIso(quickRemind) } : {}),
-        ...(quickRepeat ? { recurrence: quickRepeat } : {}),
+        title: parsed.title,
+        ...(p.deadline ? { deadline: p.deadline } : {}),
+        ...(p.remindAt ? { remindAt: p.remindAt } : {}),
+        ...(p.recurrence ? { recurrence: p.recurrence } : {}),
+        // «Когда-нибудь»: задача без срока создаётся отложенной, поэтому в «Сегодня» не попадает
+        ...(p.status === "postponed" ? { status: "postponed" } : {}),
       });
       hapticNotification("success");
-      toast(quickRemind ? "Задача добавлена, напомню вовремя" : "Задача добавлена");
-      setQuickInput("");
-      setQuickDate("");
-      setQuickRemind("");
-      setQuickRepeat("");
+      toast(p.remindAt ? "Задача добавлена, напомню вовремя" : "Задача добавлена");
+      setInput("");
+      setOverride({});
+      setTab(when.someday ? "someday" : when.date && when.date !== todayKey ? "soon" : "today");
       await load();
     } finally {
       setAdding(false);
     }
   }
 
-  // Правка задачи: название (поле растёт по тексту, видно всё), срок, напоминание и повтор.
+  // Правка задачи: название и срок (одним окном «Когда»).
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
-  const [editDate, setEditDate] = useState("");
-  const [editRemind, setEditRemind] = useState("");
-  const [editRepeat, setEditRepeat] = useState("");
+  const [editWhen, setEditWhen] = useState<When>({ date: null, time: null, repeat: null, someday: false });
   const [saving, setSaving] = useState(false);
 
   function startEdit(task: Task) {
     setEditingId(task.id);
     setEditText(task.title);
-    setEditDate(dateKey(task.deadline));
-    setEditRemind(toLocalInput(task.remindAt));
-    setEditRepeat(task.recurrence ?? "");
+    setEditWhen(whenOfTask(task));
   }
 
   async function saveEdit(id: string) {
@@ -165,7 +144,7 @@ export function Tasks({ embedded = false, autoAdd = false }: { embedded?: boolea
     if (!title || saving) return;
     setSaving(true);
     try {
-      await api.put(`/tasks/${id}`, { title, deadline: deadlineOf(editDate), remindAt: remindIso(editRemind), recurrence: editRepeat || null });
+      await api.put(`/tasks/${id}`, { title, ...payloadOf(editWhen.date || editWhen.someday ? editWhen : { ...editWhen, date: todayKey }, todayKey) });
       hapticNotification("success");
       toast("Изменения сохранены");
       setEditingId(null);
@@ -188,13 +167,101 @@ export function Tasks({ embedded = false, autoAdd = false }: { embedded?: boolea
     }
   }
 
-  const EMPTY: Record<string, string> = {
-    today: "На сегодня задач нет. Хороший повод выдохнуть или добавить что-то выше.",
-    tomorrow: "На завтра пока ничего.",
-    week: "На эту неделю задач нет.",
-    all: "Задач нет. Добавь первую выше.",
-    done: "Выполненных задач пока нет.",
-  };
+  function row(task: Task, opts: { overdue?: boolean } = {}) {
+    if (editingId === task.id) {
+      return (
+        <div className="task-edit" key={task.id}>
+          <AutoTextarea
+            aria-label="Название задачи"
+            minRows={2}
+            autoFocus
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setEditingId(null)}
+          />
+          <button className="when-btn" onClick={() => setSheet(task.id)} aria-label="Изменить срок">
+            <span className="small">Когда</span>
+            <b>{whenLabel(editWhen, todayKey)}</b>
+          </button>
+          <div className="actions">
+            <button className="secondary" onClick={() => setEditingId(null)}>
+              Отмена
+            </button>
+            <button className="primary" onClick={() => saveEdit(task.id)} disabled={saving || !editText.trim()}>
+              {saving ? "..." : "Сохранить"}
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <SwipeRow
+        key={task.id}
+        disabled={togglingId === task.id}
+        rightLabel={task.status === "done" ? "Вернуть" : "Выполнено"}
+        leftLabel="Удалить"
+        onRight={() => toggle(task)}
+        onLeft={() => removeTask(task.id)}
+        onUsed={markSwipeUsed}
+      >
+        {task.status === "done" ? (
+          <>
+            <span className="done-mark" aria-hidden="true" />
+            <span className="task-main done-text">
+              <span className="task-title">{task.title}</span>
+              {task.completedAt && <span className="small">Выполнено {fmtDone(task.completedAt)}</span>}
+            </span>
+            <button className="undo-btn" onClick={() => toggle(task)} disabled={togglingId === task.id} aria-label={`Вернуть в работу: ${task.title}`}>
+              <IconUndo />
+              Вернуть
+            </button>
+          </>
+        ) : (
+          <>
+            <button className="checkbox" onClick={() => toggle(task)} disabled={togglingId === task.id} aria-label="отметить выполненной" />
+            <span className="task-main">
+              <span className="task-title">{task.title}</span>
+              {(opts.overdue || task.remindAt || task.recurrence) && (
+                <span className="task-meta">
+                  {opts.overdue && task.deadline && <span className="meta-chip overdue">просрочено · {dateKey(task.deadline).split("-").reverse().slice(0, 2).join(".")}</span>}
+                  {task.remindAt && (
+                    <span className={`meta-chip bell ${task.remindActive ? "" : "past"}`}>
+                      <IconBell />
+                      {hhmm(task.remindAt)}
+                    </span>
+                  )}
+                  {task.recurrence && <span className="meta-chip">{REPEAT_LABEL[task.recurrence] ?? task.recurrence}</span>}
+                </span>
+              )}
+            </span>
+            <button className="icon-btn" aria-label="изменить" onClick={() => startEdit(task)}>
+              <IconEdit />
+            </button>
+            <button className="icon-btn" aria-label="удалить" onClick={() => removeTask(task.id)}>
+              <IconClose />
+            </button>
+          </>
+        )}
+      </SwipeRow>
+    );
+  }
+
+  const section = (title: string, list: Task[], opts: { overdue?: boolean } = {}) =>
+    list.length > 0 && (
+      <div className="card task-section" key={title}>
+        <h4 className={`task-section-title ${opts.overdue ? "overdue" : ""}`}>{title}</h4>
+        {list.map((t) => row(t, opts))}
+      </div>
+    );
+
+  const empty = (text: string) => (
+    <div className="card">
+      <p className="empty">{text}</p>
+    </div>
+  );
+
+  const sheetValue: When = sheet === "new" ? when : editWhen;
+  const sheetChange = (w: When) => (sheet === "new" ? setOverride({ date: w.date, time: w.time, repeat: w.repeat, someday: w.someday }) : setEditWhen(w));
 
   return (
     <div className={embedded ? undefined : "screen"}>
@@ -204,109 +271,92 @@ export function Tasks({ embedded = false, autoAdd = false }: { embedded?: boolea
         </header>
       )}
 
-      <div className="card">
+      <div className="card add-task">
         <div className="field-row">
           <input
             aria-label="Новая задача"
             autoFocus={autoAdd}
             placeholder="Новая задача"
-            value={quickInput}
-            onChange={(e) => setQuickInput(e.target.value)}
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && quickAdd()}
           />
           <button className="primary" onClick={quickAdd} disabled={adding}>
             {adding ? "..." : "Добавить"}
           </button>
         </div>
-        <TaskFields idPrefix="task" date={quickDate} onDate={setQuickDate} remind={quickRemind} onRemind={setQuickRemind} repeat={quickRepeat} onRepeat={setQuickRepeat} />
+        <button className="when-btn" onClick={() => setSheet("new")} aria-label="Выбрать срок">
+          <span className="small">Когда</span>
+          <b>{whenLabel(when, todayKey)}</b>
+        </button>
+        {!input && <p className="small add-hint">Можно писать словами: «позвонить маме завтра в 18:00» или «зарядка каждый день».</p>}
       </div>
 
-      <div className="chips" role="group" aria-label="Период">
-        {RANGES.map((r) => (
-          <button key={r.key} className="chip" aria-pressed={range === r.key} onClick={() => setRange(r.key)}>
-            {r.label}
-          </button>
-        ))}
+      <div className="chips" role="group" aria-label="Списки задач">
+        <button className="chip" aria-pressed={tab === "today"} onClick={() => setTab("today")}>
+          Сегодня{counts.today ? ` · ${counts.today}` : ""}
+        </button>
+        <button className="chip" aria-pressed={tab === "soon"} onClick={() => setTab("soon")}>
+          Скоро{counts.soon ? ` · ${counts.soon}` : ""}
+        </button>
+        <button className="chip" aria-pressed={tab === "someday"} onClick={() => setTab("someday")}>
+          Когда-нибудь{counts.someday ? ` · ${counts.someday}` : ""}
+        </button>
       </div>
 
-      <div className="card">
-        {tasks.length === 0 && <p className="empty">{EMPTY[range]}</p>}
-        {tasks.map((task) =>
-          editingId === task.id ? (
-            <div className="task-edit" key={task.id}>
-              <AutoTextarea
-                aria-label="Название задачи"
-                minRows={2}
-                autoFocus
-                value={editText}
-                onChange={(e) => setEditText(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setEditingId(null)}
-              />
-              <TaskFields idPrefix={`e-${task.id}`} date={editDate} onDate={setEditDate} remind={editRemind} onRemind={setEditRemind} repeat={editRepeat} onRepeat={setEditRepeat} />
-              <div className="actions">
-                <button className="secondary" onClick={() => setEditingId(null)}>
-                  Отмена
-                </button>
-                <button className="primary" onClick={() => saveEdit(task.id)} disabled={saving || !editText.trim()}>
-                  {saving ? "..." : "Сохранить"}
-                </button>
-              </div>
+      {tab === "today" && (
+        <>
+          {section("Просрочено", groups.overdue, { overdue: true })}
+          {section("Сегодня", groups.today)}
+          {section("Без срока", groups.undated)}
+          {counts.today === 0 && empty("На сегодня задач нет. Хороший повод выдохнуть или добавить что-то выше.")}
+          {groups.doneToday.length > 0 && (
+            <div className="card task-section">
+              <button className="task-section-toggle" onClick={() => setShowDoneToday((v) => !v)} aria-expanded={showDoneToday}>
+                Выполнено сегодня · {groups.doneToday.length} <span aria-hidden="true">{showDoneToday ? "▴" : "▾"}</span>
+              </button>
+              {showDoneToday && groups.doneToday.map((t) => row(t))}
             </div>
-          ) : (
-            <SwipeRow
-              key={task.id}
-              disabled={togglingId === task.id}
-              rightLabel={task.status === "done" ? "Вернуть" : "Выполнено"}
-              leftLabel="Удалить"
-              onRight={() => toggle(task)}
-              onLeft={() => removeTask(task.id)}
-              onUsed={markSwipeUsed}
-            >
-              {task.status === "done" ? (
-                <>
-                  <span className="done-mark" aria-hidden="true" />
-                  <span className="task-main done-text">
-                    <span className="task-title">{task.title}</span>
-                    {task.completedAt && <span className="small">Выполнено {fmtDone(task.completedAt)}</span>}
-                  </span>
-                  <button className="undo-btn" onClick={() => toggle(task)} disabled={togglingId === task.id} aria-label={`Вернуть в работу: ${task.title}`}>
-                    <IconUndo />
-                    Вернуть
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button className="checkbox" onClick={() => toggle(task)} disabled={togglingId === task.id} aria-label="отметить выполненной" />
-                  <span className="task-main">
-                    <span className="task-title">{task.title}</span>
-                    {(task.deadline || task.remindAt || task.recurrence) && (
-                      <span className="task-meta">
-                        {task.deadline && <span className="meta-chip">до {fmtDay(task.deadline)}</span>}
-                        {task.remindAt && (
-                          <span className={`meta-chip bell ${task.remindActive ? "" : "past"}`}>
-                            <IconBell />
-                            {fmtRemind(task.remindAt)}
-                          </span>
-                        )}
-                        {task.recurrence && <span className="meta-chip">{REPEAT_LABEL[task.recurrence] ?? task.recurrence}</span>}
-                      </span>
-                    )}
-                  </span>
-                  <button className="icon-btn" aria-label="изменить" onClick={() => startEdit(task)}>
-                    <IconEdit />
-                  </button>
-                  <button className="icon-btn" aria-label="удалить" onClick={() => removeTask(task.id)}>
-                    <IconClose />
-                  </button>
-                </>
-              )}
-            </SwipeRow>
-          )
-        )}
-        {tasks.length > 0 && !swipeUsed && <p className="small swipe-hint">Смахни задачу вправо, чтобы выполнить, или влево, чтобы удалить.</p>}
-      </div>
+          )}
+        </>
+      )}
 
-      {/* Напоминания, созданные раньше отдельно от задач: остаются здесь, пока их не удалят. Новые создаются из задачи («Напомнить»). */}
+      {tab === "soon" && (
+        <>
+          {groups.soon.map((g) => section(dayHeading(g.key, todayKey), g.tasks))}
+          {section("Позже", groups.later)}
+          {counts.soon === 0 && empty("На ближайшую неделю ничего не запланировано. Напиши, например: «врач в пятницу в 10:00».")}
+        </>
+      )}
+
+      {tab === "someday" && (
+        <>
+          {section("Когда-нибудь", groups.someday)}
+          {counts.someday === 0 && empty("Здесь живут дела без срока: «выучить гитару», «съездить на море». Выбери при добавлении «Когда-нибудь».")}
+        </>
+      )}
+
+      {tab === "journal" && (
+        <div className="card task-section">
+          <h4 className="task-section-title">Журнал: выполненное</h4>
+          {groups.done.length === 0 && <p className="empty">Выполненных задач пока нет.</p>}
+          {groups.done.slice(0, journalMax).map((t) => row(t))}
+          {groups.done.length > journalMax && (
+            <button className="secondary" onClick={() => setJournalMax((n) => n + 30)}>
+              Показать ещё
+            </button>
+          )}
+        </div>
+      )}
+
+      {tab !== "journal" && tasks.some((t) => t.status !== "done") && !swipeUsed && <p className="small swipe-hint">Смахни задачу вправо, чтобы выполнить, или влево, чтобы удалить.</p>}
+      <button className="link-btn journal-link" onClick={() => setTab(tab === "journal" ? "today" : "journal")}>
+        {tab === "journal" ? "← К задачам" : `Журнал выполненного${groups.done.length ? ` · ${groups.done.length}` : ""}`}
+      </button>
+
+      {sheet && <WhenSheet title={sheet === "new" ? "Когда сделать" : "Срок задачи"} value={sheetValue} onChange={sheetChange} onClose={() => setSheet(null)} />}
+
+      {/* Напоминания, созданные раньше отдельно от задач: остаются здесь, пока их не удалят. Новые создаются из задачи. */}
       <Reminders embedded legacyOnly />
     </div>
   );

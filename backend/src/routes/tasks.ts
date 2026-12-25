@@ -88,7 +88,8 @@ tasksRouter.get("/", async (req, res) => {
       { deadline: { gte: startOfToday, lt: endOfToday } },
       { AND: [{ scheduledTime: null }, { deadline: null }] },
     ];
-    where.status = { not: "done" };
+    // «Когда-нибудь» хранится как отложенная задача без срока (postponed): на сегодня она не попадает.
+    where.status = { notIn: ["done", "postponed"] };
   } else if (range === "tomorrow") {
     const start = endOfToday;
     const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
@@ -142,6 +143,8 @@ tasksRouter.post("/", async (req, res) => {
       deadline,
       scheduledTime: parsed.data.scheduledTime ? new Date(parsed.data.scheduledTime) : undefined,
       recurrence: parsed.data.recurrence ?? undefined,
+      // «Когда-нибудь» создаётся сразу отложенной задачей (без срока); остальные — обычные.
+      status: parsed.data.status === "postponed" && !deadline ? "postponed" : undefined,
     },
   });
   await syncTaskReminder(req.userId!, task, remindAt);

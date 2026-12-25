@@ -87,9 +87,10 @@ const { chromium } = require("playwright");
 
   // «Заново»: два нажатия
   await p.goto(U + "#/mentor"); await p.waitForTimeout(800);
-  await p.getByRole("button", { name: "Начать новый разговор" }).click(); await p.waitForTimeout(200);
-  ok("первое нажатие просит подтвердить", (await p.getByRole("button", { name: "Начать новый разговор" }).innerText()) === "Точно?");
-  await p.getByRole("button", { name: "Начать новый разговор" }).click(); await p.waitForTimeout(600);
+  await p.locator(".mentor-pencil").click(); await p.waitForTimeout(200);
+  await p.getByRole("button", { name: /Начать новый разговор/ }).click(); await p.waitForTimeout(200);
+  ok("первое нажатие просит подтвердить", /Точно начать заново/.test(await p.locator(".mentor-menu").innerText()));
+  await p.getByRole("button", { name: /Точно начать заново/ }).click(); await p.waitForTimeout(600);
   ok("после подтверждения снова зал", await p.locator("#mentor-hall").count() === 1);
 
   // нет ключа ИИ

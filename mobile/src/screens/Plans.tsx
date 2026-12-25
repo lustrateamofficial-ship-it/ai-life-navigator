@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Goals } from "./Goals";
 import { Tasks } from "./Tasks";
 import { Calendar } from "./Calendar";
+import { WeekSchedule } from "./WeekSchedule";
 import { TileEditPage, EditButton, useTiles } from "../components/TileEditPage";
 
 // Один экран «Планы»: задачи (с напоминаниями внутри), цели и расписание — вкладки одного раздела.
@@ -58,7 +59,13 @@ export function Plans() {
       )}
       {current === "tasks" && <Tasks embedded autoAdd={autoAdd} />}
       {current === "goals" && <Goals embedded autoAdd={autoAdd} />}
-      {current === "calendar" && <Calendar embedded />}
+      {current === "calendar" && (
+        <>
+          <WeekSchedule />
+          <h3 className="sched-h sched-once">Разовые события</h3>
+          <Calendar embedded />
+        </>
+      )}
       {current === null && <p className="custom-hint">Все вкладки выключены. Нажми карандаш сверху и выбери, что показывать.</p>}
     </div>
   );

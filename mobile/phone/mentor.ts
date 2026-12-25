@@ -6,6 +6,25 @@ export const MENTOR_DAILY_LIMIT = 30;
 const CHAT = "navigator:mentor-chat";
 const USAGE = "navigator:mentor-usage";
 const KEEP = 40;
+const THEME = "navigator:mentor-theme";
+
+export type MentorTheme = "dark" | "light";
+
+// Тема вкладки «Наставник» своя: тёмный зал нравится не всем, днём удобнее светлая.
+export function readMentorTheme(): MentorTheme {
+  try {
+    return localStorage.getItem(THEME) === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+export function writeMentorTheme(t: MentorTheme) {
+  try {
+    localStorage.setItem(THEME, t);
+  } catch {
+    /* не сохранилась: останется до перезапуска */
+  }
+}
 
 export interface MentorSourceCard {
   id: string;

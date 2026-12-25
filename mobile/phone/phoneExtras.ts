@@ -7,6 +7,7 @@ import { readDaily, writeDaily, normalizeDaily, readPlans, writePlans, type Dail
 import { readStreakDays, mergeStreakDays, readSkips, mergeSkips } from "./streak";
 import { readStart, writeStart, normalizeStart, type WeightStart } from "./weightGoal";
 import { readCelebrate, writeCelebrate, normalizeCelebrate, type CelebrateSettings } from "./celebrate";
+import { readSchedule, writeSchedule, normalizeSchedule, scheduleCount, type WeekSchedule } from "./weekSchedule";
 import { readAppearance, writeAppearance, normalizeAppearance, type Appearance } from "./appearance";
 
 const BUDGET_KEY = "navigator:budget";
@@ -43,10 +44,11 @@ export interface PhoneExtras {
   weightStart: WeightStart | null;
   streakDays?: string[];
   streakSkips?: string[];
+  weekSchedule?: WeekSchedule;
 }
 
 export function collectExtras(): PhoneExtras {
-  return { budget: readBudget(), evening: readEvening(), appearance: readAppearance(), celebrate: readCelebrate(), daily: readDaily(), dayPlans: readPlans(), homeLayout: readLayouts(), weightStart: readStart(), streakDays: readStreakDays(), streakSkips: readSkips() };
+  return { budget: readBudget(), evening: readEvening(), appearance: readAppearance(), celebrate: readCelebrate(), daily: readDaily(), dayPlans: readPlans(), homeLayout: readLayouts(), weightStart: readStart(), streakDays: readStreakDays(), streakSkips: readSkips(), weekSchedule: readSchedule() };
 }
 
 export function applyExtras(raw: any) {
@@ -65,5 +67,6 @@ export function applyExtras(raw: any) {
   if (raw.weightStart) { const w = normalizeStart(raw.weightStart); if (w && !readStart()) writeStart(w); }
   if (Array.isArray(raw.streakDays)) mergeStreakDays(raw.streakDays);
   if (Array.isArray(raw.streakSkips)) mergeSkips(raw.streakSkips);
+  if (raw.weekSchedule && typeof raw.weekSchedule === "object") { const w = normalizeSchedule(raw.weekSchedule); if (scheduleCount(w) > 0) writeSchedule(w); }
   if (raw.dayPlans && typeof raw.dayPlans === "object") writePlans({ ...readPlans(), ...raw.dayPlans });
 }

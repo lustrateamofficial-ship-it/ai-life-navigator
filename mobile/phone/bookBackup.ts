@@ -2,7 +2,8 @@
 // (они большие и пересчитываются сами после восстановления). Чистые функции разбора вынесены отдельно, чтобы их
 // можно было проверить без базы.
 import type { Passage } from "../../backend/src/services/ai/bookSearch";
-import { allPassages, listBooks, saveBook, type BookMeta } from "./bookStore";
+import { EMBED_DIM, EMBED_MODEL, l2normalize } from "../../backend/src/services/ai/bookEmbeddings";
+import { allPassages, allVectors, listBooks, saveBook, type BookMeta } from "./bookStore";
 import { newId } from "./mentor";
 
 export interface BackupBook {
@@ -12,25 +13,60 @@ export interface BackupBook {
   voice: string;
   voiceEdited: boolean;
   passages: Array<{ chapter: string; text: string }>;
+  // Готовый разбор по смыслу, чтобы после восстановления не тратить ИИ повторно: вектор на отрывок (по порядку), пустая строка там, где его нет.
+  vspec?: string;
+  vectors?: string[];
+}
+
+export const VECTOR_SPEC = `${EMBED_MODEL}:${EMBED_DIM}:i8x254`;
+
+// Вектор единичной длины сжимается до байта на число (в 4 раза меньше): на похожесть это почти не влияет.
+export function packVector(v: Float32Array): string {
+  const bytes = new Uint8Array(v.length);
+  for (let i = 0; i < v.length; i++) bytes[i] = Math.max(-127, Math.min(127, Math.round(v[i]! * 254))) + 127; // диапазон ±0,5: у вектора единичной длины компоненты заметно меньше
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 4096) bin += String.fromCharCode(...bytes.subarray(i, i + 4096));
+  return btoa(bin);
+}
+
+export function unpackVector(str: string): Float32Array | null {
+  try {
+    const bin = atob(str);
+    if (bin.length !== EMBED_DIM) return null;
+    const out: number[] = new Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = (bin.charCodeAt(i) - 127) / 254;
+    return l2normalize(out);
+  } catch {
+    return null;
+  }
 }
 
 export const BOOKS_BACKUP_KEY = "books";
 
-export function packBooks(metas: BookMeta[], passages: Passage[]): BackupBook[] {
+export function packBooks(metas: BookMeta[], passages: Passage[], vectors: Map<string, Float32Array> = new Map()): BackupBook[] {
   const by = new Map<string, Passage[]>();
   for (const p of passages) {
     const l = by.get(p.bookId) ?? [];
     l.push(p);
     by.set(p.bookId, l);
   }
-  return metas.map((m) => ({
-    title: m.title,
-    author: m.author,
-    addedAt: m.addedAt,
-    voice: m.voice,
-    voiceEdited: m.voiceEdited,
-    passages: (by.get(m.id) ?? []).sort((a, b) => a.idx - b.idx).map((p) => ({ chapter: p.chapter, text: p.text })),
-  }));
+  return metas.map((m) => {
+    const list = (by.get(m.id) ?? []).sort((a, b) => a.idx - b.idx);
+    const vecs = list.map((p) => (vectors.has(p.id) ? packVector(vectors.get(p.id)!) : ""));
+    const book: BackupBook = {
+      title: m.title,
+      author: m.author,
+      addedAt: m.addedAt,
+      voice: m.voice,
+      voiceEdited: m.voiceEdited,
+      passages: list.map((p) => ({ chapter: p.chapter, text: p.text })),
+    };
+    if (vecs.some(Boolean)) {
+      book.vspec = VECTOR_SPEC;
+      book.vectors = vecs;
+    }
+    return book;
+  });
 }
 
 // Проверка того, что пришло из файла: файл могут редактировать вручную или это копия старой версии.
@@ -53,6 +89,7 @@ export function cleanBackupBooks(raw: unknown): BackupBook[] {
       voice: typeof o.voice === "string" ? o.voice.slice(0, 2000) : "",
       voiceEdited: o.voiceEdited === true,
       passages,
+      ...(o.vspec === VECTOR_SPEC && Array.isArray(o.vectors) ? { vspec: VECTOR_SPEC, vectors: (o.vectors as unknown[]).map((x) => (typeof x === "string" ? x : "")) } : {}),
     });
   }
   return out;
@@ -62,7 +99,7 @@ export async function exportBooks(): Promise<BackupBook[]> {
   try {
     const metas = await listBooks();
     if (!metas.length) return [];
-    return packBooks(metas, await allPassages());
+    return packBooks(metas, await allPassages(), await allVectors().catch(() => new Map()));
   } catch {
     return []; // нет доступа к хранилищу книг: остальная копия не должна из-за этого ломаться
   }
@@ -80,6 +117,12 @@ export async function restoreBooks(raw: unknown): Promise<number> {
     have.add(key);
     const id = newId();
     const passages: Passage[] = b.passages.map((p, idx) => ({ id: `${id}:${idx}`, bookId: id, bookTitle: b.title, author: b.author, chapter: p.chapter, idx, text: p.text }));
+    const rows = b.vectors
+      ? passages.flatMap((p, i) => {
+          const v = b.vectors![i] ? unpackVector(b.vectors![i]!) : null;
+          return v ? [{ id: p.id, bookId: id, v }] : [];
+        })
+      : [];
     await saveBook(
       {
         id,
@@ -92,7 +135,8 @@ export async function restoreBooks(raw: unknown): Promise<number> {
         voice: b.voice,
         voiceEdited: b.voiceEdited,
       },
-      passages
+      passages,
+      rows
     );
     added++;
   }

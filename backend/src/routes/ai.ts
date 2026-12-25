@@ -3,6 +3,8 @@ import { z } from "zod";
 import { chat, nextBestAction, whyDidIStop, analyzePeriod } from "../services/ai/orchestrator.js";
 import { isAiConfigured, isAnyAiConfigured } from "../config/env.js";
 import { bookVoice, mentorReply } from "../services/ai/mentor.js";
+import { buildDay, reviewDay } from "../services/ai/schedule.js";
+import { DAY_NAMES, normalizeItems } from "../services/ai/scheduleCore.js";
 
 export const aiRouter = Router();
 
@@ -81,6 +83,34 @@ aiRouter.post("/mentor", async (req, res) => {
     res.json(out);
   } catch (err) {
     console.error("[ai/mentor]", err);
+    aiUnavailableResponse(res);
+  }
+});
+
+// POST /ai/schedule: расписание недели. mode "build": текст человека → пункты дня; mode "review": совет по дню.
+const schedItemSchema = z.object({ time: z.string().max(8), end: z.string().max(8).nullable().optional(), title: z.string().max(120), remind: z.boolean().optional() });
+aiRouter.post("/schedule", async (req, res) => {
+  const parsed = z
+    .object({
+      mode: z.enum(["build", "review"]),
+      day: z.number().int().min(0).max(6),
+      text: z.string().trim().max(2000).optional(),
+      add: z.boolean().optional(),
+      items: z.array(schedItemSchema).max(60).default([]),
+      nextDay: z.array(schedItemSchema).max(60).default([]),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Не разобрал запрос" });
+  const { mode, day, text, add, items, nextDay } = parsed.data;
+  const name = DAY_NAMES[day]!;
+  try {
+    if (mode === "build") {
+      if (!text) return res.status(400).json({ error: "Напиши, как проходит день" });
+      return res.json(await buildDay(name, text, normalizeItems(items), add ? "add" : "replace"));
+    }
+    res.json(await reviewDay(name, normalizeItems(items), normalizeItems(nextDay)));
+  } catch (err) {
+    console.error("[ai/schedule]", err);
     aiUnavailableResponse(res);
   }
 });

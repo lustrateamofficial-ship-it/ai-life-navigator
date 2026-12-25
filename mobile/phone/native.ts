@@ -1,6 +1,7 @@
 // Связь с Android-оболочкой (Capacitor). В обычном браузере ничего из этого не работает,
 // и приложение молча использует веб-способы. Плагины берутся из глобального объекта Capacitor,
 // поэтому в браузерную сборку они не попадают и размер не растёт.
+import { readSchedule, upcoming } from "./weekSchedule";
 import { prisma } from "../shim/prisma";
 import { ready } from "../shim/server";
 import { nextTrigger } from "./recurrence";
@@ -114,6 +115,10 @@ async function doSync() {
     }
     await refreshWeather().catch(() => false);
     toSchedule.push(...(await dailyNotifications(now)));
+    upcoming(readSchedule(), now, 7)
+      .filter((o) => o.at > now)
+      .slice(0, 150)
+      .forEach((o, i) => toSchedule.push({ id: ROUTINE_ID + i, title: "По расписанию", body: o.title, schedule: { at: o.at, allowWhileIdle: true }, extra: { route: "/plans?tab=calendar" } }));
     if (toSchedule.length) await p.schedule({ notifications: toSchedule });
   } catch {
     /* система не приняла уведомления: останется плашка внутри приложения */
@@ -225,6 +230,7 @@ const DAYS_AHEAD = 7;
 const MORNING_ID = 2_100_000_010;
 const BEDTIME_ID = 2_100_000_020;
 const WEEKLY_ID = 2_100_000_030;
+const ROUTINE_ID = 2_110_000_000; // + номер, до 150 штук на ближайшую неделю
 
 async function dailyNotifications(now: Date): Promise<any[]> {
   const s = readDaily();

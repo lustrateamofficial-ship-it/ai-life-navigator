@@ -72,13 +72,18 @@ export async function listBooks(): Promise<BookMeta[]> {
   return all.sort((a, b) => a.addedAt - b.addedAt);
 }
 
-export async function saveBook(meta: BookMeta, passages: Passage[]): Promise<void> {
+// vectors: готовый смысловой разбор (из резервной копии), кладётся в той же записи: иначе индексатор успеет
+// увидеть книгу без векторов и потратит ИИ на то, что уже есть.
+export async function saveBook(meta: BookMeta, passages: Passage[], vectors: Array<{ id: string; bookId: string; v: Float32Array }> = []): Promise<void> {
   const d = await open();
-  const tx = d.transaction(["books", "passages"], "readwrite");
+  const tx = d.transaction(["books", "passages", "vectors"], "readwrite");
   tx.objectStore("books").put(meta);
   const ps = tx.objectStore("passages");
   for (const p of passages) ps.put(p);
+  const vs = tx.objectStore("vectors");
+  for (const r of vectors) vs.put(r);
   await done(tx);
+  if (vectors.length) vecVersion++;
   changed();
 }
 

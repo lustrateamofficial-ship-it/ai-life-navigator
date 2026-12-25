@@ -1,6 +1,6 @@
 {
   "name": "navigator-zhizni-phone",
-  "version": "1.38.0",
+  "version": "1.40.0",
   "private": true,
   "description": "Ego: приложение на телефон (данные хранятся на устройстве)",
   "scripts": {

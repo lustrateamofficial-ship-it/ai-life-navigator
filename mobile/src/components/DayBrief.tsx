@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { addDays, buildBrief, LIFE_HINT, lifeLeftText, readDaily, refreshWeather, weatherText, weightText, type DayBrief as Brief } from "../../phone/daily";
+import { WeatherBlock } from "./WeatherBlock";
+import { addDays, buildBrief, LIFE_HINT, lifeLeftText, readDaily, refreshWeather, weightText, type DayBrief as Brief } from "../../phone/daily";
 
 // Сводка на главном экране: утром и днём показывает сегодняшний день, с вечера (после 18:00) предлагает план на завтра.
 export function DayBrief({ showTasks = true }: { showTasks?: boolean } = {}) {
@@ -26,7 +27,7 @@ export function DayBrief({ showTasks = true }: { showTasks?: boolean } = {}) {
     return (
       <div className="card" id="day-brief">
         <div className="card-title">Завтра</div>
-        {brief.weather && <p>Погода: {weatherText(brief.weather)}</p>}
+        {brief.weather && <WeatherBlock w={brief.weather} title="Погода на завтра" />}
         <p className="small">
           {empty ? "План на завтра пока пуст." : `Уже в плане: задач ${brief.plannedCount}, в расписании ${brief.schedule.length}.`}
         </p>
@@ -40,7 +41,7 @@ export function DayBrief({ showTasks = true }: { showTasks?: boolean } = {}) {
   return (
     <div className="card" id="day-brief">
       <div className="card-title">Сегодня</div>
-      {brief.weather && <p>Погода: {weatherText(brief.weather)}</p>}
+      {brief.weather && <WeatherBlock w={brief.weather} />}
       {brief.weight && <p className="small">{weightText(brief.weight)}</p>}
       {brief.life ? <p className="small">{lifeLeftText(brief.life)}</p> : s.showLife && !s.birthDate ? <p className="small">{LIFE_HINT}</p> : null}
       {!s.city && <p className="small">Чтобы здесь была погода, укажи город в Настройках, раздел «Утро и вечер».</p>}

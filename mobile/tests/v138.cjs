@@ -112,7 +112,7 @@ const vecOf = (t) => {
   const exp = await p.evaluate(async () => { const r = await window.__api("GET", "/account/export"); return new TextDecoder().decode(r.body); });
   const data = JSON.parse(exp);
   ok("в файле копии есть раздел с книгой", Array.isArray(data.books) && data.books.length === 1 && data.books[0].title === "Проверочная книга");
-  ok("в копии тексты отрывков, а не векторы", data.books[0].passages.length >= 3 && !/Float32|"v":/.test(JSON.stringify(data.books)));
+  ok("в копии тексты отрывков и готовый смысловой разбор", data.books[0].passages.length >= 3 && data.books[0].vectors.length === data.books[0].passages.length && data.books[0].vectors.every((x) => x.length > 500));
   ok("в копии портрет автора", data.books[0].voice.includes("Автор говорит спокойно"));
   ok("копия не раздулась: меньше 100 КБ", exp.length < 100000);
 
@@ -127,7 +127,7 @@ const vecOf = (t) => {
   const card = await p.locator(".book-card").first().innerText();
   ok("вернулись название, автор, портрет", card.includes("Проверочная книга") && card.includes("Пётр Тестов") && card.includes("Автор говорит спокойно"));
   await p.waitForFunction(() => /Поиск по смыслу готов/.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
-  ok("смысловой индекс построен заново", (await p.innerText("body")).includes("Поиск по смыслу готов") && kinds.docTexts > docsBefore);
+  ok("разбор по смыслу вернулся из копии, ИИ повторно не тратился", (await p.innerText("body")).includes("Поиск по смыслу готов") && kinds.docTexts === docsBefore);
   const res2 = await p.evaluate(async (d) => JSON.stringify((await window.__api("POST", "/account/restore", d)).body), data);
   await p.reload(); await p.waitForTimeout(1000);
   ok("второе восстановление не дублирует книгу", (JSON.parse(res2).summary.books ?? 0) === 0 && await p.locator(".book-card").count() === 1);

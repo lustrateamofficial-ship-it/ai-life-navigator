@@ -183,6 +183,7 @@ export function sceneVariant(d = new Date()): SceneVariant {
 // Голова мудреца в круглой рамке чата.
 export function drawSageHead(ctx: CanvasRenderingContext2D, state: SageState, t: number) {
   ctx.fillStyle = "#2a1f1c";
-  ctx.fillRect(0, 0, 22, 22);
-  drawSage(ctx, state, -21, 0, 1, t);
+  ctx.fillRect(0, 0, 28, 28);
+  // окно 28×28 с лицом по центру: от макушки до рта и верха бороды (в круге обрезаются только углы)
+  drawSage(ctx, state, -18, 1, 1, t);
 }

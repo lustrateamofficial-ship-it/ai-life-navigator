@@ -14,6 +14,9 @@ import {
   noteQuestion,
   questionsLeft,
   readChat,
+  readMentorTheme,
+  writeMentorTheme,
+  type MentorTheme,
   writeChat,
   type ChatMsg,
   type MentorBookCard,
@@ -131,11 +134,17 @@ export function Mentor() {
 
   const inHall = msgs.length === 0;
 
-  // В зале нижнее меню и фон тёмные, как сам зал.
+  // Тема вкладки (тёмная или светлая) красит и фон страницы, и нижнее меню.
+  const [theme, setTheme] = useState<MentorTheme>(() => readMentorTheme());
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
-    document.body.classList.toggle("mentor-hall-on", inHall);
-    return () => document.body.classList.remove("mentor-hall-on");
-  }, [inHall]);
+    document.body.classList.add(`mt-${theme}`);
+    return () => document.body.classList.remove(`mt-${theme}`);
+  }, [theme]);
+  const pickTheme = (t: MentorTheme) => {
+    setTheme(t);
+    writeMentorTheme(t);
+  };
 
   // ----- зал: приветствие -----
   const [greeting, setGreeting] = useState<string | null>(null);
@@ -252,7 +261,9 @@ export function Mentor() {
   if (inHall) {
     const hallState: SageState = phase === "read" ? "read" : phase === "notice" ? "notice" : greeting !== null && !greetDone ? "speak" : "meditate";
     return (
+      <div className="mentor-root" data-mt={theme}>
       <div className="mentor-hall" id="mentor-hall">
+        <PencilButton onClick={() => setMenu(true)} />
         <div className="hall-scene">
           <SageScene state={hallState} />
           <div className="hall-fade" />
@@ -277,11 +288,14 @@ export function Mentor() {
           <Link to="/mentor/knowledge">Что он знает обо мне</Link>
         </p>
       </div>
+      {menu && <MentorMenu theme={theme} pickTheme={pickTheme} close={() => setMenu(false)} hasChat={false} onClear={newTalk} confirmClear={confirmClear} />}
+      </div>
     );
   }
 
   // =============== РАЗГОВОР ===============
   return (
+    <div className="mentor-root" data-mt={theme}>
     <div className="mentor-chat" id="mentor-chat">
       <header className="mentor-top">
         <div className="mentor-avatar">
@@ -291,12 +305,7 @@ export function Mentor() {
           <h2>Наставник</h2>
           <p>{busy ? "думает…" : writing ? "записывает шаг…" : left <= 5 ? `осталось вопросов сегодня: ${left}` : "строгий, но справедливый"}</p>
         </div>
-        <Link className="mentor-link" to="/mentor/knowledge">
-          Знания
-        </Link>
-        <button className="mentor-link" onClick={newTalk} aria-label="Начать новый разговор">
-          {confirmClear ? "Точно?" : "Заново"}
-        </button>
+        <PencilButton onClick={() => setMenu(true)} />
       </header>
       <div className="mentor-msgs" role="log" aria-live="polite">
         {msgs.map((m) => {
@@ -340,6 +349,61 @@ export function Mentor() {
         <div ref={endRef} />
       </div>
       <Composer input={input} setInput={setInput} send={send} busy={busy || Boolean(typingId && lastAi)} />
+    </div>
+    {menu && <MentorMenu theme={theme} pickTheme={pickTheme} close={() => { setMenu(false); setConfirmClear(false); }} hasChat onClear={() => { if (confirmClear) setMenu(false); newTalk(); }} confirmClear={confirmClear} />}
+    </div>
+  );
+}
+
+function PencilButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="mentor-pencil" onClick={onClick} aria-label="Знания и настройки наставника" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 20l4-1 11-11-3-3L5 16l-1 4z" />
+        <path d="M14 6l3 3" />
+      </svg>
+    </button>
+  );
+}
+
+// Шторка карандаша: вся информация о том, что знает наставник, тема и новый разговор.
+function MentorMenu({ theme, pickTheme, close, hasChat, onClear, confirmClear }: { theme: MentorTheme; pickTheme: (t: MentorTheme) => void; close: () => void; hasChat: boolean; onClear: () => void; confirmClear: boolean }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+  return (
+    <div className="mentor-menu-wrap" onClick={close}>
+      <div className="mentor-menu" role="dialog" aria-modal="true" aria-label="Наставник: знания и настройки" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" />
+        <h3>Наставник</h3>
+        <Link className="mm-row" to="/mentor/knowledge" onClick={close}>
+          <span>
+            Вся информация
+            <small>Что наставник знает обо мне, мои книги и поиск по ним</small>
+          </span>
+        </Link>
+        <div className="mm-label">Тема</div>
+        <div className="mm-seg" role="group" aria-label="Тема наставника">
+          <button aria-pressed={theme === "dark"} onClick={() => pickTheme("dark")}>Тёмная</button>
+          <button aria-pressed={theme === "light"} onClick={() => pickTheme("light")}>Светлая</button>
+        </div>
+        {hasChat && (
+          <button className="mm-row" onClick={onClear}>
+            <span>
+              {confirmClear ? "Точно начать заново?" : "Начать новый разговор"}
+              <small>{confirmClear ? "Нажми ещё раз: переписка с наставником сотрётся" : "Переписка сотрётся, знания о тебе и книги останутся"}</small>
+            </span>
+          </button>
+        )}
+        <Link className="mm-row" to="/settings" onClick={close}>
+          <span>
+            Ключ ИИ и другие настройки
+            <small>Откроются общие настройки приложения</small>
+          </span>
+        </Link>
+      </div>
     </div>
   );
 }

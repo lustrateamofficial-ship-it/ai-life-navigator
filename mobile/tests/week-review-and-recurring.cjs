@@ -57,8 +57,9 @@ const { chromium } = require("playwright");
   const after = await p.evaluate(async (id) => { await window.__api("PUT", `/tasks/${id}`, { status: "done" }); const r = await window.__api("GET", "/tasks?range=all"); const l = r.body && Array.isArray(r.body) ? r.body : JSON.parse(new TextDecoder().decode(r.body)); return l.filter((t) => t.title === "Зарядка").map((t) => ({ s: t.status, d: t.deadline })); }, res.a.id);
   ok("после выполнения появилась следующая «Зарядка» на завтра", after.length === 2 && after.some((t) => t.s !== "done" && new Date(t.d).getTime() > Date.now()));
   await p.goto("http://localhost:8099/#/plans"); await p.reload(); await p.waitForTimeout(800);
-  const opts = await p.locator("#task-repeat option").allInnerTexts();
-  ok("в списке повторов есть «По будням» и «По выходным»", opts.includes("По будням") && opts.includes("По выходным"));
+  await p.getByLabel("Выбрать срок").click(); await p.waitForTimeout(300);
+  const opts = await p.locator('.when-chips[aria-label="Повтор"] .chip').allInnerTexts();
+  ok("в списке повторов есть «По будням» и «По выходным»", opts.some((o) => /будням/i.test(o)) && opts.some((o) => /выходным/i.test(o)));
   // «Я»
   await p.goto("http://localhost:8099/#/me"); await p.reload(); await p.waitForTimeout(800);
   const tiles = await p.locator(".tile-grid .tile").allInnerTexts();

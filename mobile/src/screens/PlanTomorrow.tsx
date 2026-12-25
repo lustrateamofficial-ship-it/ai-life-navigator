@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api/client";
-import { addDays, dayKey, plannedTaskIds, refreshWeather, scheduleFor, setPlannedTaskIds, weatherFor, weatherText, type ScheduleLine } from "../../phone/daily";
+import { WeatherBlock } from "../components/WeatherBlock";
+import { addDays, dayKey, plannedTaskIds, refreshWeather, scheduleFor, setPlannedTaskIds, weatherFor, type ScheduleLine } from "../../phone/daily";
 import { syncNativeReminders } from "../../phone/native";
 
 interface TaskRow {
@@ -95,7 +96,7 @@ export function PlanTomorrow() {
         <h2>План на завтра</h2>
         <p>{label}</p>
       </header>
-      {weather && <div className="card">Погода: {weatherText(weather)}</div>}
+      {weather && <div className="card"><WeatherBlock w={weather} title="Погода на завтра" /></div>}
 
       <div className="card">
         <div className="card-title">Что нужно сделать</div>
